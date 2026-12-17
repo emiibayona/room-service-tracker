@@ -1,5 +1,5 @@
 // Inventario inicial transcrito de la lista de asignaciones.
-// Las unidades 105 y 803 aparecen dos veces; se conserva una única unidad por número.
+// Las unidades 105 y 803 tienen responsabilidad compartida; una unidad por número.
 // Evelyn: 505 y 803 confirmadas. Lecturas manuscritas provisionales: 705 y 706.
 const ROOM_CATALOG_VERSION = 1;
 const ROOM_CATALOG = [
@@ -7,7 +7,7 @@ const ROOM_CATALOG = [
   {"unit":"102","owner":"Lorena"},
   {"unit":"103","owner":"Maria"},
   {"unit":"104","owner":"Fabiana"},
-  {"unit":"105","owner":"Julia / Fabiana (por confirmar)"},
+  {"unit":"105","owner":"Julia / Fabiana"},
   {"unit":"106","owner":"Pareja 7"},
   {"unit":"201","owner":"Julia"},
   {"unit":"202","owner":"Julia"},
@@ -46,7 +46,7 @@ const ROOM_CATALOG = [
   {"unit":"706","owner":"Rosmary"},
   {"unit":"801","owner":"Fabiana"},
   {"unit":"802","owner":"Julia"},
-  {"unit":"803","owner":"Evelyn / Julia (por confirmar)"},
+  {"unit":"803","owner":"Evelyn / Julia"},
   {"unit":"804","owner":"Evelyn"},
   {"unit":"805","owner":"Evelyn"},
   {"unit":"806","owner":"Rosmary"},

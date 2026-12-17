@@ -13,8 +13,8 @@ test('ingreso realizado solo cuando está asociado a la visita',()=>{run("db.vis
 test('catálogo inicial de 92 unidades únicas, ordenadas y persistidas',()=>{
   assert.equal(run('ROOM_CATALOG.length'),92);
   assert.equal(run('new Set(ROOM_CATALOG.map(r=>r.unit)).size'),92);
-  assert.equal(run("ROOM_CATALOG.find(r=>r.unit==='105').owner"),'Julia / Fabiana (por confirmar)');
-  assert.equal(run("ROOM_CATALOG.find(r=>r.unit==='803').owner"),'Evelyn / Julia (por confirmar)');
+  assert.equal(run("ROOM_CATALOG.find(r=>r.unit==='105').owner"),'Julia / Fabiana');
+  assert.equal(run("ROOM_CATALOG.find(r=>r.unit==='803').owner"),'Evelyn / Julia');
   assert.equal(run("ROOM_CATALOG.find(r=>r.unit==='505').owner"),'Evelyn');
   assert.equal(run("ROOM_CATALOG.some(r=>r.unit==='303')"),false);
   assert.equal(run("ROOM_CATALOG.some(r=>r.unit==='903')"),false);
