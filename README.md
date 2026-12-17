@@ -10,7 +10,7 @@ Control de visitas a habitaciones de un edificio. MVP mobile-first en español, 
 - Historial y búsqueda; respaldo y restauración JSON.
 
 ## Catálogo inicial
-El array `ROOM_CATALOG` de `rooms.js` contiene 93 unidades únicas a partir de 94 asignaciones de la lista. La unidad 105 tiene dos responsables señalados y queda marcada por confirmar. Las lecturas manuscritas 505 y 903 (Evelyn), 705 y 706 son provisionales; la 303 no figura en la lista y no se inventa una asignación.
+El array `ROOM_CATALOG` de `rooms.js` contiene 92 unidades únicas a partir de 94 asignaciones de la lista. Las unidades 105 y 803 tienen dos responsables señalados y quedan marcadas por confirmar. Evelyn tiene confirmadas las unidades 505 y 803; la 803 también aparece en la fila de Julia. Las lecturas manuscritas 705 y 706 son provisionales; ni 303 ni 903 figuran en la lista transcrita y no se inventan asignaciones.
 La precarga agrega las unidades que falten una sola vez por versión, tanto en una instalación nueva como al actualizar datos existentes; conserva IDs, responsables editados, historial e ingresos. El mismo criterio se aplica a respaldos antiguos sin versión de catálogo. Una vez ejecutada, eliminar unidades no provoca que reaparezcan al recargar.
 
 ## Ejecutar
