@@ -1,0 +1,10 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const context=vm.createContext({Intl,Date,localStorage:{getItem:()=>null},document:{getElementById:()=>({}),addEventListener(){}},navigator:{}});
+vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8'),context);
+const run=code=>vm.runInContext(code,context);
+test('fecha local ISO y semana cruzando el año',()=>{assert.match(run('date()'),/^\d{4}-\d{2}-\d{2}$/);assert.equal(run("add('2026-12-28',7)"),'2027-01-04')});
+test('servicio semanal ignora ingresos y conserva el último servicio',()=>{run("db.apartments=[{id:'a',unit:'7B',owner:'Ana'}];db.visits=[{apt:'a',type:'Servicio',date:'2026-12-07'},{apt:'a',type:'Ingreso',date:'2026-12-15'},{apt:'a',type:'Servicio',date:'2026-12-01'}]");assert.equal(run("due(apt('a'))"),'2026-12-14');assert.equal(run("due({id:'b'})"),null)});
+test('ingreso realizado solo cuando está asociado a la visita',()=>{run("db.visits=[{apt:'a',type:'Ingreso',arrival:'r1'}]");assert.equal(run("done({id:'r1'})"),true);assert.equal(run("done({id:'r2'})"),false)});
