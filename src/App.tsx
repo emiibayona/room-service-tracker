@@ -6,6 +6,7 @@ import { ApartmentDetail } from './components/ApartmentDetail.tsx'
 import { History } from './components/History.tsx'
 import { Settings } from './components/Settings.tsx'
 import { Login } from './components/Login.tsx'
+import { Brand } from './components/Brand.tsx'
 import { apartmentStatus, floorOf, historyFor, localDate } from './data/model.ts'
 import type { Data } from './data/model.ts'
 import type { Repository } from './data/repository.ts'
@@ -99,8 +100,8 @@ function Workspace({ repository, demo, email, onExit }: { repository:Repository;
   function chooseFloor(value:number|null){setFloor(value);window.scrollTo({top:0})}
   return <div className="app-shell">
     <header className="topbar">
-      <div className="topbar-inner"><button className="brand" aria-label="Ir al edificio" onClick={()=>navigate('building')}><span className="brand-mark"><Building2 size={23}/></span><span><strong>Vidrios</strong><small>Control de limpieza</small></span></button>
-      <div className="topbar-right"><span className="connection">{demo?<CloudOff size={17}/>:<Cloud size={17}/>}<span>{demo?'Local':'Nube'}</span></span><button className="header-button" disabled={busy||loading} aria-label="Recargar datos" onClick={()=>void refresh()}><RefreshCw size={20} className={loading?'spin':''}/></button></div></div>
+      <div className="topbar-inner"><button className="brand" aria-label="Ir al edificio" onClick={()=>navigate('building')}><Brand/></button>
+      <div className="topbar-right"><span className={'connection '+(demo?'local':'')} title={demo?'Datos locales':'Conectado a Supabase'}>{demo?<CloudOff size={16}/>:<Cloud size={16}/>}<span>{demo?'Local':'Nube'}</span></span><button className="header-button" disabled={busy||loading} aria-label="Recargar datos" onClick={()=>void refresh()}><RefreshCw size={20} className={loading?'spin':''}/></button></div></div>
     </header>
     {demo&&<div className="demo-notice">Modo de prueba · los datos se guardan solo en este navegador</div>}
     <main className="main-area">

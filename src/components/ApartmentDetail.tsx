@@ -1,7 +1,7 @@
-import { ArrowLeft, CalendarDays, Check, Clock3, DoorOpen, Pencil, Plus, Trash2, Users, X } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Check, Clock3, DoorOpen, Pencil, Plus, Sparkles, Trash2, Users, X } from 'lucide-react'
 import { useState } from 'react'
 import type { Apartment, ApartmentStatus, Cleaning, CleaningInput, CleaningKind, Occupancy } from '../data/model.ts'
-import { formatDate, localDate, statusText } from '../data/model.ts'
+import { floorOf, formatDate, localDate, statusText } from '../data/model.ts'
 import { OccupancyBadge } from './Building.tsx'
 
 type Props = {
@@ -35,8 +35,8 @@ export function ApartmentDetail(p: Props) {
   const occupation = [{value:'occupied',label:'Ocupado'}, {value:'free',label:'Libre'}, {value:'unknown',label:'Sin definir'}] as const
   return <section className="content-section detail-screen">
     <button className="back-link" onClick={p.onBack}><ArrowLeft size={18}/> Volver al piso</button>
-    <div className="detail-heading">
-      <div><span className="eyebrow">APARTAMENTO</span><h1>{apartment.unit}</h1></div>
+    <div className="detail-heading night-sky">
+      <div><span className="eyebrow">PISO {floorOf(apartment.unit)} · APARTAMENTO</span><h1>{apartment.unit}</h1></div>
       <OccupancyBadge apartment={apartment}/>
     </div>
     <section className="detail-card">
@@ -46,20 +46,11 @@ export function ApartmentDetail(p: Props) {
           {apartment.occupancy===o.value&&<Check size={15}/>} {o.label}
         </button>)}</div>
     </section>
-    <section className={'countdown-panel state-border-'+state.status}>
-      <div className="countdown-content">
-        <div><span className="countdown-label"><Clock3 size={17}/> Próxima limpieza</span><h2>{statusText(state)}</h2>
-          <p>{state.dueDate ? (state.deferred?'Aplazada hasta ':'Vence el ')+formatDate(state.dueDate) : apartment.occupancy==='free'?'El contador está desactivado mientras esté libre.':apartment.occupancy==='unknown'?'Marcá el apartamento ocupado para activar el ciclo.':'Registrá una limpieza para iniciar el ciclo de 7 días.'}</p></div>
-        {state.days !== null && <div className={'days-circle state-'+state.status}><strong>{Math.abs(state.days)}</strong><span>{state.days<0?'atraso':'días'}</span></div>}
-      </div>
-      <div className="countdown-bottom"><span>Última limpieza</span><strong>{state.latest ? formatDate(state.latest.date)+' · '+state.latest.kind:'Sin registro'}</strong></div>
-      {state.dueDate && <button className="postpone-button" disabled={busy} onClick={()=>void p.onPostpone()}><Clock3 size={17}/> Aplazar 3 días</button>}
-    </section>
     <section className="record-section">
       <h2>Registrar limpieza</h2>
       <div className="record-actions">
-        <button className="primary" onClick={()=>start('Ingreso')} disabled={busy}><Plus size={21}/> Ingreso</button>
-        <button className="secondary filled" onClick={()=>start('Servicio')} disabled={busy}><Plus size={21}/> Servicio</button>
+        <button className="primary" onClick={()=>start('Ingreso')} disabled={busy}><DoorOpen size={22}/> Ingreso <Plus size={17}/></button>
+        <button className="secondary filled" onClick={()=>start('Servicio')} disabled={busy}><Sparkles size={21}/> Servicio <Plus size={17}/></button>
       </div>
       {draft && <form className="inline-editor cleaning-editor" onSubmit={async e=>{
         e.preventDefault()
@@ -72,6 +63,15 @@ export function ApartmentDetail(p: Props) {
         <label>Observaciones (opcional)<textarea maxLength={500} rows={2} placeholder="Ej. balcón y ventanas" disabled={busy} value={draft.note} onChange={e=>setDraft({...draft,note:e.target.value})}/></label>
         <button className="primary full-width" disabled={busy}>{busy?'Guardando…':'Guardar limpieza'}</button>
       </form>}
+    </section>
+    <section className={'countdown-panel state-border-'+state.status}>
+      <div className="countdown-content">
+        <div><span className="countdown-label"><Clock3 size={17}/> Próxima limpieza</span><h2>{statusText(state)}</h2>
+          <p>{state.dueDate ? (state.deferred?'Aplazada hasta ':'Vence el ')+formatDate(state.dueDate) : apartment.occupancy==='free'?'El contador está desactivado mientras esté libre.':apartment.occupancy==='unknown'?'Marcá el apartamento ocupado para activar el ciclo.':'Registrá una limpieza para iniciar el ciclo de 7 días.'}</p></div>
+        {state.days !== null && <div className={'days-circle state-'+state.status}><strong>{Math.abs(state.days)}</strong><span>{state.days<0?'atraso':'días'}</span></div>}
+      </div>
+      <div className="countdown-bottom"><span>Última limpieza</span><strong>{state.latest ? formatDate(state.latest.date)+' · '+state.latest.kind:'Sin registro'}</strong></div>
+      {state.dueDate && <button className="postpone-button" disabled={busy} onClick={()=>void p.onPostpone()}><Clock3 size={17}/> Aplazar 3 días</button>}
     </section>
     <section className="detail-card">
       <div className="card-heading"><Users size={20}/><h2>Mucamas responsables</h2><button className="icon-button" disabled={busy} aria-label="Editar responsables" onClick={()=>setEditingPeople(!editingPeople)}><Pencil size={17}/></button></div>
