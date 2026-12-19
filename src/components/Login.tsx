@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Building2, LockKeyhole, ArrowRight } from 'lucide-react'
+import { LockKeyhole, ArrowRight } from 'lucide-react'
 import { supabase } from '../data/supabase.ts'
+import { Brand } from './Brand.tsx'
 
 export function Login({ onDemo }: { onDemo:()=>void }) {
   const [email,setEmail]=useState('')
@@ -8,9 +9,9 @@ export function Login({ onDemo }: { onDemo:()=>void }) {
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   return <main className="auth-page">
-    <div className="auth-identity"><span className="brand-mark"><Building2 size={30}/></span><span>VIDRIOS</span></div>
+    <div className="auth-identity night-sky"><Brand/><div className="auth-intro"><h1>Tu torre,<br/>al día.</h1><p>Gestioná las limpiezas de vidrios del edificio.</p></div></div>
     <div className="auth-card">
-      <h1>Tu edificio, al día.</h1><p>Control de limpieza de vidrios por apartamento.</p>
+      <h2>Bienvenido</h2><p>Ingresá con tu cuenta de trabajo.</p>
       {supabase ? <form onSubmit={async(e)=>{
         e.preventDefault();setBusy(true);setError('')
         try {
