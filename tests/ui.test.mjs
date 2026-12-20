@@ -37,16 +37,23 @@ test('vista de Torre Van Gogh: 20 pisos, 92 ventanas, navegación y acciones de 
     const scheduleActions={busy:false,canComplete:false,userId:'maid',onSchedule:action,onComplete:action,onReschedule:action,onCancel:action}
     const planData={...data,schedules:[{id:'one',unit:'803',kind:'Servicio',date:'2026-12-18',note:'Pedido',status:'scheduled',requestedBy:'maid',createdAt:'',cleaningId:null}]}
     const today=renderToStaticMarkup(createElement(Workday,{data:planData,states,today:'2026-12-18',actions:scheduleActions,onRoom:()=>{}}))
-    for(const label of ['Día de trabajo','Mañana','Pasado mañana','Ingresos (0)','Servicios (1)','Apto 803','Reprogramar'])assert.ok(today.includes(label),label)
-    assert.ok(!today.includes('> Completar<'))
+    for(const label of ['Día de trabajo','Mañana','Pasado mañana','Ingresos (0)','Servicios (1)','Apto 803','Reagendar'])assert.ok(today.includes(label),label)
+    assert.ok(!today.includes('Completado'))
     const agendaData={...planData,schedules:[...planData.schedules,{...planData.schedules[0],id:'two',unit:'101',kind:'Ingreso'}]}
     const dueStates=new Map(states)
     for(const unit of ['101','102','803']) {
       dueStates.set(unit,apartmentStatus({unit,occupancy:'occupied'},[{unit,date:'2026-12-11',id:unit}],'2026-12-18'))
     }
     const agenda=renderToStaticMarkup(createElement(Workday,{...props,data:agendaData,states:dueStates,today:'2026-12-18',actions:scheduleActions}))
-    for(const label of ['Ingresos (1)','Servicios (2)','1 ing. · 2 serv.','Apto 102 · Servicio sugerido'])assert.ok(agenda.includes(label),label)
+    for(const label of ['Ingresos (1)','Servicios (2)','1 ing. · 2 serv.','Servicio sugerido'])assert.ok(agenda.includes(label),label)
     assert.equal(agenda.match(/Servicio sugerido/g)?.length,1)
+    const staff={...scheduleActions,canComplete:true,phones:{Lorena:'59899000000'}}
+    const staffView=renderToStaticMarkup(createElement(Workday,{...props,data:agendaData,states:dueStates,today:'2026-12-18',actions:staff}))
+    assert.ok(staffView.includes('https://wa.me/59899000000?text='))
+    assert.ok(staffView.includes('Completado'))
+    const moved={...agendaData,schedules:[...agendaData.schedules,{...planData.schedules[0],id:'later',unit:'102',date:'2026-12-19',time:'11:15'}]}
+    const movedView=renderToStaticMarkup(createElement(Workday,{...props,data:moved,states:dueStates,today:'2026-12-18',actions:staff}))
+    assert.ok(!movedView.includes('Servicio sugerido'))
     const maidView=renderToStaticMarkup(createElement(ApartmentDetail,{apartment,state:states.get('803'),history:[],housekeepers:data.housekeepers,busy:false,canComplete:false,schedules:planData.schedules,scheduleActions,onBack:()=>{},onOccupancy:action,onAdd:action,onEdit:action,onDelete:action,onPostpone:action,onHousekeepers:action}))
     assert.ok(maidView.includes('Agenda del apartamento'))
     assert.ok(!maidView.includes('Registrar limpieza'))

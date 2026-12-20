@@ -13,8 +13,8 @@ export const authRedirect = () => new URL('/', window.location.origin).href
 type AptRow = { unit:string; occupancy:Occupancy; deferred_until:string|null; deferred_for_id:string|null }
 type PersonRow = {name:string}
 type AssignmentRow = {unit:string;housekeeper:string}
-type CleaningRow = {id:string;unit:string;kind:Cleaning['kind'];cleaned_on:string;note:string;created_at:string;source_id:string|null}
-type ScheduleRow = {id:string;unit:string;kind:Cleaning['kind'];scheduled_on:string;note:string;status:Schedule['status'];requested_by:string|null;created_at:string;completed_cleaning_id:string|null}
+type CleaningRow = {id:string;unit:string;kind:Cleaning['kind'];cleaned_on:string;cleaned_time:string|null;note:string;created_at:string;source_id:string|null}
+type ScheduleRow = {id:string;unit:string;kind:Cleaning['kind'];scheduled_on:string;scheduled_time:string|null;note:string;status:Schedule['status'];requested_by:string|null;created_at:string;completed_cleaning_id:string|null}
 type MemberRow = {user_id:string;owner_id:string;role:Role;housekeeper:string|null}
 type RequestRow = {user_id:string;email:string;requested_role:WorkerRole;status:AccessRequest['status'];created_at:string}
 type Result<T> = {data:T|null;error:{message:string;code?:string}|null}
@@ -53,24 +53,24 @@ export function cloudRepository(membership:Membership):Repository {
   async function allCleanings():Promise<Cleaning[]> {
     const rows:CleaningRow[]=[]
     for(let offset=0;;offset+=500){
-      const batch=unwrap(await c.from('glass_cleanings').select('id,unit,kind,cleaned_on,note,created_at,source_id')
+      const batch=unwrap(await c.from('glass_cleanings').select('id,unit,kind,cleaned_on,cleaned_time,note,created_at,source_id')
         .eq('owner_id',ownerId).order('cleaned_on',{ascending:false}).order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+499)) as CleaningRow[]
       rows.push(...batch);if(batch.length<500)break
     }
-    return rows.map(r=>({id:r.id,unit:r.unit,kind:r.kind,date:r.cleaned_on,note:r.note,createdAt:r.created_at,sourceId:r.source_id??undefined}))
+    return rows.map(r=>({id:r.id,unit:r.unit,kind:r.kind,date:r.cleaned_on,time:r.cleaned_time?.slice(0,5),note:r.note,createdAt:r.created_at,sourceId:r.source_id??undefined}))
   }
   async function allSchedules():Promise<Schedule[]> {
     const rows:ScheduleRow[]=[]
     for(let offset=0;;offset+=500){
-      const batch=unwrap(await c.from('glass_schedules').select('id,unit,kind,scheduled_on,note,status,requested_by,created_at,completed_cleaning_id')
+      const batch=unwrap(await c.from('glass_schedules').select('id,unit,kind,scheduled_on,scheduled_time,note,status,requested_by,created_at,completed_cleaning_id')
         .eq('owner_id',ownerId).order('scheduled_on').order('id').range(offset,offset+499)) as ScheduleRow[]
       rows.push(...batch);if(batch.length<500)break
     }
-    return rows.map(r=>({id:r.id,unit:r.unit,kind:r.kind,date:r.scheduled_on,note:r.note,status:r.status,requestedBy:r.requested_by,createdAt:r.created_at,cleaningId:r.completed_cleaning_id}))
+    return rows.map(r=>({id:r.id,unit:r.unit,kind:r.kind,date:r.scheduled_on,time:r.scheduled_time?.slice(0,5),note:r.note,status:r.status,requestedBy:r.requested_by,createdAt:r.created_at,cleaningId:r.completed_cleaning_id}))
   }
   function cleaningRow(input:CleaningInput){
     validateCleaning(input)
-    return {owner_id:ownerId,unit:input.unit,kind:input.kind,cleaned_on:input.date,note:input.note.trim()}
+    return {owner_id:ownerId,unit:input.unit,kind:input.kind,cleaned_on:input.date,cleaned_time:input.time||null,note:input.note.trim()}
   }
   async function updateSchedule(id:string,values:Record<string,unknown>){
     unwrap(await c.from('glass_schedules').update(values).eq('owner_id',ownerId).eq('id',id).eq('status','scheduled').select('id').single())
@@ -80,22 +80,27 @@ export function cloudRepository(membership:Membership):Repository {
       if(!initialized && membership.role==='admin'){
         unwrap(await c.rpc('glass_initialize_catalog',{p_catalog:catalog}));initialized=true
       }
-      const [a,h,r,cleanings,schedules]=await Promise.all([
+      const [a,h,r,cleanings,schedules,contacts]=await Promise.all([
         c.from('glass_apartments').select('unit,occupancy,deferred_until,deferred_for_id').eq('owner_id',ownerId),
         c.from('glass_housekeepers').select('name').eq('owner_id',ownerId).order('name'),
         c.from('glass_assignments').select('unit,housekeeper').eq('owner_id',ownerId),
         allCleanings(),allSchedules(),
+        c.from('glass_contacts').select('name,phone').eq('owner_id',ownerId),
       ])
       const assignments=unwrap(r) as AssignmentRow[]
       const apartments:Apartment[]=(unwrap(a) as AptRow[]).map(x=>({
         unit:x.unit,occupancy:x.occupancy,deferredUntil:x.deferred_until,deferredForId:x.deferred_for_id,
         housekeepers:assignments.filter(y=>y.unit===x.unit).map(y=>y.housekeeper).sort(),
       })).sort((x,y)=>Number(x.unit)-Number(y.unit))
-      return {apartments,cleanings,housekeepers:(unwrap(h) as PersonRow[]).map(x=>x.name),schedules}
+      return {phones:Object.fromEntries(unwrap(contacts).map(x=>[x.name,x.phone])),apartments,cleanings,housekeepers:(unwrap(h) as PersonRow[]).map(x=>x.name),schedules}
+    },
+    async savePhone(name,phone){
+      const table=c.from('glass_contacts')
+      unwrap(await (phone?table.upsert({owner_id:ownerId,name,phone}):table.delete().eq('owner_id',ownerId).eq('name',name)))
     },
     async setOccupancy(unit,value){unwrap(await c.from('glass_apartments').update({occupancy:value}).eq('owner_id',ownerId).eq('unit',unit).select('unit').single())},
     async addCleaning(input){unwrap(await c.from('glass_cleanings').insert(cleaningRow(input)))},
-    async editCleaning(id,input){const row=cleaningRow(input);unwrap(await c.from('glass_cleanings').update({kind:row.kind,cleaned_on:row.cleaned_on,note:row.note}).eq('owner_id',ownerId).eq('unit',row.unit).eq('id',id).select('id').single())},
+    async editCleaning(id,input){const row=cleaningRow(input);unwrap(await c.from('glass_cleanings').update({kind:row.kind,cleaned_on:row.cleaned_on,cleaned_time:row.cleaned_time,note:row.note}).eq('owner_id',ownerId).eq('unit',row.unit).eq('id',id).select('id').single())},
     async deleteCleaning(id){unwrap(await c.from('glass_cleanings').delete().eq('owner_id',ownerId).eq('id',id).select('id').single())},
     async postpone(unit){unwrap(await c.rpc('glass_postpone',{p_unit:unit}))},
     async setHousekeepers(unit,names){unwrap(await c.rpc('glass_set_housekeepers',{p_unit:unit,p_names:names}))},
@@ -104,10 +109,10 @@ export function cloudRepository(membership:Membership):Repository {
     },
     async schedule(input:ScheduleInput){
       validateSchedule(input)
-      unwrap(await c.from('glass_schedules').insert({owner_id:ownerId,unit:input.unit,kind:input.kind,scheduled_on:input.date,note:input.note.trim(),requested_by:membership.userId}))
+      unwrap(await c.from('glass_schedules').insert({owner_id:ownerId,unit:input.unit,kind:input.kind,scheduled_on:input.date,scheduled_time:input.time||null,note:input.note.trim(),requested_by:membership.userId}))
     },
-    async reschedule(id,date){if(!isDate(date)||date<localDate())throw new Error('Elegí hoy o una fecha futura.');await updateSchedule(id,{scheduled_on:date})},
+    async reschedule(id,date,time){if(!isDate(date)||date<localDate())throw new Error('Elegí hoy o una fecha futura.');await updateSchedule(id,{scheduled_on:date,scheduled_time:time||null})},
     async cancelSchedule(id){await updateSchedule(id,{status:'cancelled'})},
-    async completeSchedule(id,date){if(!isDate(date)||date>localDate())throw new Error('Elegí una fecha real de limpieza.');unwrap(await c.rpc('glass_complete_schedule',{p_id:id,p_cleaned_on:date}))},
+    async completeSchedule(id,date,time){if(!isDate(date)||date>localDate())throw new Error('Elegí una fecha real de limpieza.');unwrap(await c.rpc('glass_complete_timed',{p_id:id,p_cleaned_on:date,p_time:time||null}))},
   }
 }

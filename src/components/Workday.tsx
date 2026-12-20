@@ -1,15 +1,16 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, CalendarClock, CalendarDays, CheckCircle2, ChevronRight, Clock3, Plus, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarClock, CalendarDays, CheckCircle2, ChevronRight, Plus, X } from 'lucide-react'
 import type { Apartment, ApartmentStatus, Data, CleaningKind } from '../data/model.ts'
 import { dateAfter, formatDate, localDate } from '../data/model.ts'
 import type { Schedule, ScheduleInput } from '../data/team.ts'
 import { plannedForDay } from '../data/team.ts'
 
 export type ScheduleActions = {
+  phones?:Record<string,string>; onSuggested:(unit:string,date:string,time:string)=>Promise<boolean>;
   busy:boolean; canComplete:boolean; userId:string|null;
   onSchedule:(input:ScheduleInput)=>Promise<boolean>;
-  onComplete:(id:string,date:string)=>Promise<boolean>;
-  onReschedule:(id:string,date:string)=>Promise<boolean>;
+  onComplete:(id:string,date:string,time?:string)=>Promise<boolean>;
+  onReschedule:(id:string,date:string,time?:string)=>Promise<boolean>;
   onCancel:(id:string)=>Promise<boolean>
 }
 
@@ -20,39 +21,62 @@ export function ScheduleForm({ apartments, initialUnit, initialDate, busy, onSav
   const [unit,setUnit]=useState(initialUnit??'')
   const [kind,setKind]=useState<CleaningKind>('Servicio')
   const [date,setDate]=useState(initialDate&&initialDate>=localDate()?initialDate:localDate())
+  const [time,setTime]=useState('')
   const [note,setNote]=useState('')
-  return <form className="inline-editor schedule-form" onSubmit={async e=>{e.preventDefault();if(await onSave({unit,kind,date,note}))onClose()}}>
+  return <form className="inline-editor schedule-form" onSubmit={async e=>{e.preventDefault();if(await onSave({unit,kind,date,time,note}))onClose()}}>
     <div className="editor-heading"><h3>Programar limpieza</h3><button type="button" className="icon-button" aria-label="Cerrar programación" onClick={onClose} disabled={busy}><X size={20}/></button></div>
     {!initialUnit&&<label>Apartamento<select required value={unit} onChange={e=>setUnit(e.target.value)} disabled={busy}><option value="">Elegir apartamento</option>{apartments.map(a=><option key={a.unit} value={a.unit}>{a.unit}{a.housekeepers.length?' · '+a.housekeepers.join(' / '):''}</option>)}</select></label>}
     <label>Tipo<select value={kind} onChange={e=>setKind(e.target.value as CleaningKind)} disabled={busy}><option>Servicio</option><option>Ingreso</option></select></label>
     <label>Fecha programada<input required type="date" min={localDate()} value={date} onChange={e=>setDate(e.target.value)} disabled={busy}/></label>
+    <label>Hora prevista (opcional)<input type="time" value={time} disabled={busy} onChange={e=>setTime(e.target.value)}/></label>
     <label>Observaciones (opcional)<textarea rows={2} value={note} onChange={e=>setNote(e.target.value)} maxLength={500} disabled={busy}/></label>
     <button className="primary full-width" disabled={busy||!unit}><CalendarClock size={18}/> {busy?'Guardando…':'Programar limpieza'}</button>
   </form>
 }
 
-export function ScheduleCard({ schedule:s, apartment, actions, onRoom, today }: {
-  schedule:Schedule; apartment?:Apartment; actions:ScheduleActions; onRoom?: (unit:string)=>void; today:string
+function WhatsApp({apartment,phones,event}:{apartment:Apartment;phones?:Record<string,string>;event:Schedule}) {
+  const [show,setShow]=useState(false)
+  const text=encodeURIComponent("Hola, ¿coordinamos la limpieza de vidrios del apto "+event.unit+(event.date<localDate()?" pendiente desde el ":" para el ")+formatDate(event.date)+(event.time?" a las "+event.time:"")+"? Gracias.")
+  const names=apartment.housekeepers
+  const link=(name:string)=>phones?.[name]
+    ? <a className="secondary small-button" style={{color:'#126340'}} key={name} href={'https://wa.me/'+phones[name]+'?text='+text} target="_blank" rel="noopener noreferrer">WhatsApp · {name}</a>
+    : <p className="muted" key={name}>Falta el teléfono de {name}. El administrador puede cargarlo en Datos.</p>
+  if(names.length===1&&phones?.[names[0]])return link(names[0])
+  return <>
+    <button type="button" className="secondary small-button" style={{color:'#126340'}} aria-expanded={show} onClick={()=>setShow(!show)}>WhatsApp</button>
+    {show&&(names.length?names.map(link):<p className="muted">Este apartamento no tiene mucama asignada.</p>)}
+  </>
+}
+
+export function ScheduleCard({ suggested=false,schedule:s, apartment, actions, onRoom, today }: {
+  suggested?:boolean; schedule:Schedule; apartment?:Apartment; actions:ScheduleActions; onRoom?: (unit:string)=>void; today:string
 }) {
   const [edit,setEdit]=useState<'complete'|'reschedule'|null>(null)
   const [date,setDate]=useState(today)
+  const [time,setTime]=useState('')
+  async function save(){
+    if(edit==='complete')return suggested?actions.onSuggested(s.unit,date,time):actions.onComplete(s.id,date,time)
+    return suggested?actions.onSchedule({unit:s.unit,kind:'Servicio',date,time,note:''}):actions.onReschedule(s.id,date,time)
+  }
   const open=s.status==='scheduled'
-  const canEdit=open&&(actions.canComplete||s.requestedBy===actions.userId)
+  const canEdit=open&&(suggested||actions.canComplete||s.requestedBy===actions.userId)
   const due=s.date<today&&open
   return <article className="schedule-card">
     <div className="schedule-card-title">
       <span className={'history-icon '+(s.kind==='Ingreso'?'entry':'service')}><CalendarClock size={20}/></span>
-      <div className="history-text"><strong>{onRoom?<button className="schedule-room-link" onClick={()=>onRoom(s.unit)}>Apto {s.unit} <ChevronRight size={15}/></button>:'Apto '+s.unit} · {s.kind}</strong><span>{formatDate(s.date)}{apartment?.housekeepers.length?' · '+apartment.housekeepers.join(' / '):''}</span></div>
-      <span className={'schedule-status '+(s.status==='completed'?'done':due?'late':s.status)}>{s.status==='completed'?'Realizado':s.status==='cancelled'?'Cancelado':due?'Atrasado':'Programado'}</span>
+      <div className="history-text"><strong>{onRoom?<button className="schedule-room-link" onClick={()=>onRoom(s.unit)}>Apto {s.unit} <ChevronRight size={15}/></button>:'Apto '+s.unit} · {suggested?'Servicio sugerido':s.kind}</strong><span>{formatDate(s.date)}{s.time&&' · '+s.time}{apartment?.housekeepers.length?' · '+apartment.housekeepers.join(' / '):''}</span></div>
+      <span className={'schedule-status '+(s.status==='completed'?'done':due?'late':s.status)}>{s.status==='completed'?'Realizado':s.status==='cancelled'?'Cancelado':due?'Atrasado':suggested?'Sugerido':'Programado'}</span>
     </div>
     {s.note&&<p className="muted schedule-note">{s.note}</p>}
     {canEdit&&<div className="schedule-actions">
-      {actions.canComplete&&<button className="primary small-button" disabled={actions.busy} onClick={()=>{setDate(today);setEdit('complete')}}><CheckCircle2 size={16}/> Completar</button>}
-      <button className="secondary small-button" disabled={actions.busy} onClick={()=>{setDate(s.date<today?today:s.date);setEdit('reschedule')}}>Reprogramar</button>
-      <button className="cancel-link" disabled={actions.busy} onClick={()=>void actions.onCancel(s.id)}>Cancelar</button>
+      {actions.canComplete&&<button className="primary small-button" disabled={actions.busy} onClick={()=>{setDate(today);setTime('');setEdit('complete')}}><CheckCircle2 size={16}/> Completado</button>}
+      <button className="secondary small-button" disabled={actions.busy} onClick={()=>{setDate(s.date<today?today:s.date);setTime(s.time||'');setEdit('reschedule')}}>Reagendar</button>
+      {actions.canComplete&&apartment&&<WhatsApp apartment={apartment} phones={actions.phones} event={s}/>}
+      {!suggested&&<button className="cancel-link" disabled={actions.busy} onClick={()=>void actions.onCancel(s.id)}>Cancelar</button>}
     </div>}
-    {edit&&open&&<form className="schedule-edit" onSubmit={async e=>{e.preventDefault();if(await (edit==='complete'?actions.onComplete(s.id,date):actions.onReschedule(s.id,date)))setEdit(null)}}>
+    {edit&&open&&<form className="schedule-edit" onSubmit={async e=>{e.preventDefault();if(await save())setEdit(null)}}>
       <label>{edit==='complete'?'Fecha real de limpieza':'Nueva fecha'}<input type="date" required value={date} onChange={e=>setDate(e.target.value)} min={edit==='reschedule'?today:undefined} max={edit==='complete'?today:undefined} disabled={actions.busy}/></label>
+      <label>{edit==='complete'?'Hora real':'Hora prevista'} (opcional)<input type="time" value={time} disabled={actions.busy} onChange={e=>setTime(e.target.value)}/></label>
       <div className="schedule-actions"><button className="primary small-button" disabled={actions.busy}>{edit==='complete'?'Confirmar limpieza':'Guardar fecha'}</button><button type="button" className="secondary small-button" disabled={actions.busy} onClick={()=>setEdit(null)}>Volver</button></div>
     </form>}
   </article>
@@ -62,7 +86,7 @@ function automaticForDay(data:Data,states:Map<string,ApartmentStatus>,day:string
   return data.apartments.filter(a=>{
     const s=states.get(a.unit)
     return !!s?.dueDate && (s.dueDate===day||(day===today&&s.dueDate<today))
-      && !data.schedules.some(x=>x.unit===a.unit&&x.status==='scheduled'&&(x.date===day||(day===today&&x.date<today)))
+      && !data.schedules.some(x=>x.unit===a.unit&&x.status==='scheduled'&&(x.date===day||(day===today&&x.date<today)||(x.kind==='Servicio'&&x.date>=day&&x.date>=today)))
   })
 }
 function shortDay(date:string) {return new Intl.DateTimeFormat('es-UY',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'))}
@@ -99,16 +123,8 @@ export function Workday({ data,states,today,actions,onRoom }:{
     </div></div>
     {services.map(renderSchedule)}
     {!services.length&&!suggestions.length&&<div className="empty-state"><CheckCircle2 size={23}/> Sin servicios pendientes.</div>}
-    {suggestions.map(a=>{
-      const state=states.get(a.unit)!
-      const due=state.dueDate!
-      return <button className="history-item history-link" key={a.unit} onClick={()=>onRoom(a.unit)}>
-        <span className="history-icon service"><Clock3 size={20}/></span>
-        <span className="history-text"><strong>Apto {a.unit} · Servicio sugerido</strong>
-          <span>{due<today?'Vencido desde el':'Vence el'} {formatDate(due)}{state.deferred?' · Aplazado':''}</span>
-        </span><ChevronRight size={18}/>
-      </button>
-    })}
+    {suggestions.map(a=><ScheduleCard suggested key={a.unit+selected} apartment={a} actions={actions} today={today} onRoom={onRoom}
+      schedule={{id:'suggestion-'+a.unit,unit:a.unit,kind:'Servicio',date:states.get(a.unit)!.dueDate!,note:'',status:'scheduled',requestedBy:null,createdAt:'',cleaningId:null}}/>)}
     {selected===today&&!!noHistory.length&&<><h2>Ocupados sin registro ({noHistory.length})</h2>{noHistory.map(a=><button className="history-item history-link" key={a.unit} onClick={()=>onRoom(a.unit)}><span className="history-text"><strong>Apto {a.unit}</strong><span>Sin limpieza registrada</span></span><ChevronRight size={18}/></button>)}</>}
     {!!closed.length&&<><h2>Realizadas o canceladas</h2>{closed.map(s=><ScheduleCard key={s.id} schedule={s} actions={actions} today={today} onRoom={onRoom}/>)}</>}
   </section>
