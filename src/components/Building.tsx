@@ -54,8 +54,8 @@ function FloorMap({ floors, data, states, onFloor }: { floors: number[]; data: D
 const FILTER_LABEL: Record<Filter,string> = { all:'Edificio',pending:'Pendientes',current:'Al día',free:'Apartamentos libres',unknown:'Ocupación sin definir' }
 
 export function Building({
-  data, states, selectedFloor, onFloor, onRoom,
-}: { data: Data; states: StateMap; selectedFloor: number | null; onFloor: (n: number | null) => void; onRoom: (unit: string) => void }) {
+  data, states, selectedFloor, onFloor, onRoom, restricted=false,
+}: { data: Data; states: StateMap; selectedFloor: number | null; onFloor: (n: number | null) => void; onRoom: (unit: string) => void; restricted?:boolean }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const floors = useMemo(() => [...new Set(data.apartments.map(x => floorOf(x.unit)))].sort((a,b) => b-a), [data.apartments])
@@ -89,7 +89,7 @@ export function Building({
     {selectedFloor === null && <>
       <div className="building-hero night-sky">
         <div className="hero-date"><CalendarClock size={15}/>{dateLabel}</div>
-        <h1>Tu edificio<span>.</span></h1>
+        <h1>{restricted?'Mis apartamentos':'Tu edificio'}<span>.</span></h1>
         <div className="hero-meta"><span>{data.apartments.length} apartamentos · {floors.length} pisos</span><span className="hero-today"><CheckCircle2 size={15}/>{todayCount} limpiezas hoy</span></div>
       </div>
       <div className="summary-panel" aria-label="Filtrar por estado">

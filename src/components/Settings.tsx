@@ -1,10 +1,13 @@
 import { useRef, useState } from 'react'
 import { Cloud, Download, HardDrive, LogOut, Upload } from 'lucide-react'
 import type { Data, LegacyCleaning } from '../data/model.ts'
+import { TeamPanel } from './Access.tsx'
+import { roleLabel } from '../data/team.ts'
+import type { Role } from '../data/team.ts'
 import { parseLegacy } from '../data/model.ts'
 
-export function Settings({ data, demo, email, busy, onExit, onImport }: {
-  data:Data; demo:boolean; email?:string; busy:boolean; onExit:()=>void; onImport:(records:LegacyCleaning[])=>Promise<boolean>
+export function Settings({ data, demo, email, busy, role, onExit, onImport }: {
+  data:Data; demo:boolean; email?:string; busy:boolean; role:Role; onExit:()=>void; onImport:(records:LegacyCleaning[])=>Promise<boolean>
 }) {
   const file=useRef<HTMLInputElement>(null)
   const [message,setMessage]=useState('')
@@ -24,12 +27,13 @@ export function Settings({ data, demo, email, busy, onExit, onImport }: {
     setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
   return <section className="content-section settings-screen">
-    <div className="section-heading"><div><h1>Datos y cuenta</h1><p>{demo?'Modo de prueba local':'Conectado a Supabase'}</p></div></div>
+    <div className="section-heading"><div><h1>Datos y cuenta</h1><p>{demo?'Modo de prueba local':roleLabel(role)}</p></div></div>
     <section className="detail-card"><div className="card-heading">{demo?<HardDrive size={21}/>:<Cloud size={21}/>}<h2>{demo?'Datos locales':'Cuenta de trabajo'}</h2></div>
       <p className="muted">{demo?'Las pruebas permanecen en este navegador. No se envían a Supabase.':email||'Sesión privada'}</p>
       <button className="secondary full-width" onClick={onExit} disabled={busy}><LogOut size={18}/>{demo?'Salir del modo de prueba':'Cerrar sesión'}</button>
     </section>
-    <section className="detail-card"><div className="card-heading"><Download size={21}/><h2>Exportar datos</h2></div>
+    {!demo&&role==='admin'&&<TeamPanel housekeepers={data.housekeepers}/>}
+    {role!=='mucama'&&<><section className="detail-card"><div className="card-heading"><Download size={21}/><h2>Exportar datos</h2></div>
       <p className="muted">Descargá una copia del historial, apartamentos y responsables.</p>
       <button className="secondary full-width" disabled={busy} onClick={download}><Download size={18}/> Exportar JSON</button>
     </section>
@@ -42,6 +46,6 @@ export function Settings({ data, demo, email, busy, onExit, onImport }: {
       <input ref={file} hidden type="file" accept=".json,application/json" onChange={async e=>{const f=e.target.files?.[0];if(f)try{prepare(JSON.parse(await f.text()))}catch{setMessage('El archivo JSON no es válido.');setPending([])}e.target.value=''}}/>
       {message&&<p className="notice" role="status">{message}</p>}
       {!!pending.length&&<button className="primary full-width" disabled={busy} onClick={async()=>{if(await onImport(pending)){setMessage('Historial importado.');setPending([])}}}>Importar {pending.length} limpiezas</button>}
-    </section>
+    </section></>}
   </section>
 }

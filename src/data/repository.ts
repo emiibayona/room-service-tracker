@@ -1,3 +1,5 @@
+import { validateSchedule } from './team.ts'
+import type { ScheduleInput } from './team.ts'
 import { catalog } from './catalog.ts'
 import { apartmentStatus, deferredDate, localDate, validateCleaning, compareCleanings } from './model.ts'
 import type { Apartment, Cleaning, CleaningInput, Data, LegacyCleaning, Occupancy } from './model.ts'
@@ -11,6 +13,10 @@ export interface Repository {
   postpone(unit: string): Promise<void>
   setHousekeepers(unit: string, names: string[]): Promise<void>
   importHistory(records: LegacyCleaning[]): Promise<void>
+  schedule(input: ScheduleInput):Promise<void>
+  reschedule(id:string, date:string):Promise<void>
+  cancelSchedule(id:string):Promise<void>
+  completeSchedule(id:string, date:string):Promise<void>
 }
 
 function initialData(): Data {
@@ -20,7 +26,7 @@ function initialData(): Data {
       deferredUntil: null, deferredForId: null,
     })),
     housekeepers: [...new Set(catalog.flatMap(x => [...x.housekeepers]))].sort(),
-    cleanings: [],
+    cleanings: [], schedules: [],
   }
 }
 
@@ -29,7 +35,9 @@ const demoKey = 'glass-cleaning-demo-v1'
 export function demoRepository(): Repository {
   function read(): Data {
     const value = localStorage.getItem(demoKey)
-    return value ? JSON.parse(value) as Data : initialData()
+    if (!value) return initialData()
+    const data = JSON.parse(value) as Data
+    return { ...data, schedules: data.schedules ?? [] }
   }
   function write(data: Data) { localStorage.setItem(demoKey, JSON.stringify(data)) }
   function find(data: Data, unit: string) {
@@ -51,7 +59,26 @@ export function demoRepository(): Repository {
     data.cleanings.push({ ...input, id: crypto.randomUUID(), createdAt: new Date().toISOString(), sourceId })
     resetDeferrals(data, input.unit)
   }
+  function openSchedule(data:Data,id:string) {
+    const s=data.schedules.find(x=>x.id===id&&x.status==='scheduled')
+    if(!s)throw new Error('La limpieza ya no está pendiente.')
+    return s
+  }
+  function noDuplicate(data:Data,input:ScheduleInput,except?:string) {
+    if(data.schedules.some(s=>s.id!==except&&s.status==='scheduled'&&s.unit===input.unit&&s.kind===input.kind&&s.date===input.date))throw new Error('Ya hay una limpieza de ese tipo programada para ese día.')
+  }
   return {
+    async schedule(input) {
+      validateSchedule(input);const data=read();find(data,input.unit);noDuplicate(data,input)
+      data.schedules.push({...input,id:crypto.randomUUID(),status:'scheduled',requestedBy:null,createdAt:new Date().toISOString(),cleaningId:null});write(data)
+    },
+    async reschedule(id,date) {
+      const data=read(),s=openSchedule(data,id);validateSchedule({...s,date});noDuplicate(data,{...s,date},id);s.date=date;write(data)
+    },
+    async cancelSchedule(id) {const data=read();openSchedule(data,id).status='cancelled';write(data)},
+    async completeSchedule(id,date) {
+      const data=read(),s=openSchedule(data,id);add(data,{unit:s.unit,kind:s.kind,date,note:s.note});s.status='completed';s.cleaningId=data.cleanings.at(-1)!.id;write(data)
+    },
     async load() { return read() },
     async setOccupancy(unit, value) {
       const data = read(); find(data, unit).occupancy = value; write(data)
@@ -70,6 +97,7 @@ export function demoRepository(): Repository {
       const data = read(), old = data.cleanings.find(c => c.id === id)
       if (!old) throw new Error('Registro no encontrado.')
       data.cleanings = data.cleanings.filter(c => c.id !== id)
+      for(const s of data.schedules)if(s.cleaningId===id)s.cleaningId=null
       resetDeferrals(data, old.unit); write(data)
     },
     async postpone(unit) {

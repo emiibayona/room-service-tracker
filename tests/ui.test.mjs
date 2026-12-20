@@ -11,8 +11,9 @@ test('vista de Torre Van Gogh: 20 pisos, 92 ventanas, navegación y acciones de 
   try {
     const { Building } = await vite.ssrLoadModule('/src/components/Building.tsx')
     const { ApartmentDetail } = await vite.ssrLoadModule('/src/components/ApartmentDetail.tsx')
+    const { Workday } = await vite.ssrLoadModule('/src/components/Workday.tsx')
     const apartments = catalog.map(a => ({ unit: a.unit, housekeepers: [...a.housekeepers], occupancy: 'unknown', deferredUntil: null, deferredForId: null }))
-    const data = { apartments, cleanings: [], housekeepers: [...new Set(apartments.flatMap(a => a.housekeepers))] }
+    const data = { apartments, cleanings: [], schedules: [], housekeepers: [...new Set(apartments.flatMap(a => a.housekeepers))] }
     const states = new Map(apartments.map(a => [a.unit, apartmentStatus(a, [], '2026-12-18')]))
     const props = { data, states, onFloor: () => {}, onRoom: () => {} }
     const overview = renderToStaticMarkup(createElement(Building, { ...props, selectedFloor: null }))
@@ -33,6 +34,15 @@ test('vista de Torre Van Gogh: 20 pisos, 92 ventanas, navegación y acciones de 
       busy: false, onBack: () => {}, onOccupancy: action, onAdd: action, onEdit: action,
       onDelete: action, onPostpone: action, onHousekeepers: action,
     }))
+    const scheduleActions={busy:false,canComplete:false,userId:'maid',onSchedule:action,onComplete:action,onReschedule:action,onCancel:action}
+    const planData={...data,schedules:[{id:'one',unit:'803',kind:'Servicio',date:'2026-12-18',note:'Pedido',status:'scheduled',requestedBy:'maid',createdAt:'',cleaningId:null}]}
+    const today=renderToStaticMarkup(createElement(Workday,{data:planData,states,today:'2026-12-18',actions:scheduleActions,onRoom:()=>{}}))
+    for(const label of ['Día de trabajo','Mañana','Pasado mañana','Programadas','Apto 803','Reprogramar'])assert.ok(today.includes(label),label)
+    assert.ok(!today.includes('> Completar<'))
+    const maidView=renderToStaticMarkup(createElement(ApartmentDetail,{apartment,state:states.get('803'),history:[],housekeepers:data.housekeepers,busy:false,canComplete:false,schedules:planData.schedules,scheduleActions,onBack:()=>{},onOccupancy:action,onAdd:action,onEdit:action,onDelete:action,onPostpone:action,onHousekeepers:action}))
+    assert.ok(maidView.includes('Agenda del apartamento'))
+    assert.ok(!maidView.includes('Registrar limpieza'))
+    assert.ok(!maidView.includes('Editar responsables'))
     for (const label of ['Ocupado', 'Libre', 'Ingreso', 'Servicio', 'Última limpieza', 'Mucamas responsables']) assert.ok(detail.includes(label), label)
   } finally {
     await vite.close()
