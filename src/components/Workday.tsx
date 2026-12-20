@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, CalendarClock, CalendarDays, CheckCircle2, ChevronRight, Clock3, Plus, X } from 'lucide-react'
 import type { Apartment, ApartmentStatus, Data, CleaningKind } from '../data/model.ts'
-import { dateAfter, formatDate, localDate, statusText } from '../data/model.ts'
+import { dateAfter, formatDate, localDate } from '../data/model.ts'
 import type { Schedule, ScheduleInput } from '../data/team.ts'
 import { plannedForDay } from '../data/team.ts'
 
@@ -73,24 +73,43 @@ export function Workday({ data,states,today,actions,onRoom }:{
   const [selected,setSelected]=useState(today)
   const [adding,setAdding]=useState(false)
   const days=[today,dateAfter(today,1),dateAfter(today,2)]
-  const planned=plannedForDay(data.schedules,selected,today)
-  const auto=automaticForDay(data,states,selected,today)
+
   const closed=data.schedules.filter(s=>s.date===selected&&s.status!=='scheduled')
-  const noHistory=selected===today?data.apartments.filter(a=>states.get(a.unit)?.status==='no-history'&&!data.schedules.some(s=>s.unit===a.unit&&s.status==='scheduled')):[]
-  const count=(day:string)=>plannedForDay(data.schedules,day,today).length+automaticForDay(data,states,day,today).length+(day===today?noHistory.length:0)
+  const noHistory=data.apartments.filter(a=>states.get(a.unit)?.status==='no-history'&&!data.schedules.some(s=>s.unit===a.unit&&s.status==='scheduled'))
+  function agenda(day:string) {
+    const planned=plannedForDay(data.schedules,day,today)
+    const arrivals=planned.filter(s=>s.kind==='Ingreso')
+    const services=planned.filter(s=>s.kind==='Servicio')
+    const suggestions=automaticForDay(data,states,day,today)
+    return {day,arrivals,services,suggestions,total:planned.length+suggestions.length}
+  }
+  const preview=days.map(agenda)
+  const {arrivals,services,suggestions}=preview.find(item=>item.day===selected)??agenda(selected)
+  const renderSchedule=(s:Schedule)=><ScheduleCard key={s.id} schedule={s} apartment={data.apartments.find(a=>a.unit===s.unit)} actions={actions} onRoom={onRoom} today={today}/>
   return <section className="content-section workday-screen">
-    <div className="building-hero night-sky"><div className="hero-date"><CalendarDays size={16}/>{shortDay(today)}</div><h1>Día de trabajo<span>.</span></h1><div className="hero-meta"><span>{count(today)} tareas para hoy</span><span className="hero-today">{data.cleanings.filter(c=>c.date===today).length} realizadas</span></div></div>
-    <div className="day-strip" aria-label="Próximos días">{days.map((day,i)=><button key={day} aria-pressed={selected===day} className={selected===day?'selected':''} onClick={()=>setSelected(day)}><span>{i===0?'Hoy':i===1?'Mañana':'Pasado mañana'}</span><strong>{shortDay(day)}</strong><span>{count(day)} pendientes</span></button>)}</div>
+    <div className="building-hero night-sky"><div className="hero-date"><CalendarDays size={16}/>{shortDay(today)}</div><h1>Día de trabajo<span>.</span></h1><div className="hero-meta"><span>{preview[0].total} pendientes hoy</span><span className="hero-today">{data.cleanings.filter(c=>c.date===today).length} realizadas</span></div></div>
+    <div className="day-strip" aria-label="Próximos días">{preview.map(({day,arrivals,services,suggestions},i)=><button key={day} aria-pressed={selected===day} className={selected===day?'selected':''} onClick={()=>setSelected(day)}><span>{i===0?'Hoy':i===1?'Mañana':'Pasado mañana'}</span><strong>{shortDay(day)}</strong><span>{arrivals.length} ing. · {services.length+suggestions.length} serv.</span></button>)}</div>
     <div className="agenda-date"><button className="icon-button" aria-label="Día anterior" onClick={()=>setSelected(dateAfter(selected,-1))}><ArrowLeft size={20}/></button><label>Fecha de trabajo<input type="date" value={selected} aria-label="Fecha de trabajo" onChange={e=>{if(e.target.value)setSelected(e.target.value)}}/></label><button className="icon-button" aria-label="Día siguiente" onClick={()=>setSelected(dateAfter(selected,1))}><ArrowRight size={20}/></button></div>
     <button className="primary full-width" disabled={actions.busy||!data.apartments.length} onClick={()=>setAdding(!adding)}><Plus size={20}/> Programar servicio o ingreso</button>
     {adding&&<ScheduleForm apartments={data.apartments} initialDate={selected} busy={actions.busy} onSave={actions.onSchedule} onClose={()=>setAdding(false)}/>}
-    <div className="section-heading"><div><h2 className="page-title">Programadas</h2><p>{planned.length} pendientes · {formatDate(selected)}</p></div></div>
-    {!planned.length&&<div className="empty-state"><CalendarClock size={23}/> No hay limpiezas programadas para este día.</div>}
-    {planned.map(s=><ScheduleCard key={s.id} schedule={s} apartment={data.apartments.find(a=>a.unit===s.unit)} actions={actions} onRoom={onRoom} today={today}/>)}
-    <div className="section-heading"><div><h2 className="page-title">Ciclo de 7 días</h2><p>Vencimientos calculados según la última limpieza.</p></div></div>
-    {!auto.length&&<div className="empty-state"><CheckCircle2 size={23}/> No hay vencimientos para este día.</div>}
-    {auto.map(a=><button className="history-item history-link" key={a.unit} onClick={()=>onRoom(a.unit)}><span className="history-icon service"><Clock3 size={20}/></span><span className="history-text"><strong>Apto {a.unit}</strong><span>{statusText(states.get(a.unit)!)} · {formatDate(states.get(a.unit)!.dueDate!)}</span></span><ChevronRight size={18}/></button>)}
-    {!!noHistory.length&&<><h2>Ocupados sin registro ({noHistory.length})</h2>{noHistory.map(a=><button className="history-item history-link" key={a.unit} onClick={()=>onRoom(a.unit)}><span className="history-text"><strong>Apto {a.unit}</strong><span>Sin limpieza registrada</span></span><ChevronRight size={18}/></button>)}</>}
+    <div className="section-heading"><div><h2 className="page-title">Ingresos ({arrivals.length})</h2><p>{formatDate(selected)}</p></div></div>
+    {arrivals.length ? arrivals.map(renderSchedule) : <div className="empty-state"><CalendarClock size={23}/> Sin ingresos pendientes.</div>}
+    <div className="section-heading"><div><h2 className="page-title">Servicios ({services.length+suggestions.length})</h2>
+      <p>{services.length} programados · {suggestions.length} sugeridos</p>
+    </div></div>
+    {services.map(renderSchedule)}
+    {!services.length&&!suggestions.length&&<div className="empty-state"><CheckCircle2 size={23}/> Sin servicios pendientes.</div>}
+    {suggestions.map(a=>{
+      const state=states.get(a.unit)!
+      const due=state.dueDate!
+      return <button className="history-item history-link" key={a.unit} onClick={()=>onRoom(a.unit)}>
+        <span className="history-icon service"><Clock3 size={20}/></span>
+        <span className="history-text"><strong>Apto {a.unit} · Servicio sugerido</strong>
+          <span>{due<today?'Vencido desde el':'Vence el'} {formatDate(due)}{state.deferred?' · Aplazado':''}</span>
+        </span><ChevronRight size={18}/>
+      </button>
+    })}
+    {selected===today&&!!noHistory.length&&<><h2>Ocupados sin registro ({noHistory.length})</h2>{noHistory.map(a=><button className="history-item history-link" key={a.unit} onClick={()=>onRoom(a.unit)}><span className="history-text"><strong>Apto {a.unit}</strong><span>Sin limpieza registrada</span></span><ChevronRight size={18}/></button>)}</>}
     {!!closed.length&&<><h2>Realizadas o canceladas</h2>{closed.map(s=><ScheduleCard key={s.id} schedule={s} actions={actions} today={today} onRoom={onRoom}/>)}</>}
   </section>
 }
