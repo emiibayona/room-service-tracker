@@ -22,7 +22,7 @@ export interface Repository {
 
 function initialData(): Data {
   return {
-    apartments: catalog.map(x => ({
+    apartments: [...catalog, {unit:'303',housekeepers:[]}].sort((a,b)=>Number(a.unit)-Number(b.unit)).map(x => ({
       unit: x.unit, housekeepers: [...x.housekeepers], occupancy: 'unknown',
       deferredUntil: null, deferredForId: null,
     })),
@@ -31,7 +31,7 @@ function initialData(): Data {
   }
 }
 
-const demoKey = 'glass-cleaning-demo-v1'
+const demoKey = import.meta.env?.DEV ? 'glass-voice-rules-v1' : 'glass-cleaning-demo-v1'
 
 export function demoRepository(): Repository {
   function read(): Data {

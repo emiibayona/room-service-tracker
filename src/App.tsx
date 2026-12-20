@@ -1,3 +1,4 @@
+import { Voice } from './components/Voice.tsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Building2, CalendarClock, CalendarDays, CheckCircle2, Cloud, CloudOff, RefreshCw, Settings as SettingsIcon, X } from 'lucide-react'
@@ -34,7 +35,7 @@ function useToday() {
 export default function App() {
   const [session,setSession]=useState<Session|null>(null)
   const [checking,setChecking]=useState(!!supabase)
-  const [demo,setDemo]=useState(false)
+  const [demo,setDemo]=useState(import.meta.env.DEV)
   useEffect(()=>{
     if (!supabase) return
     let active=true
@@ -141,6 +142,7 @@ function Workspace({ repository, demo, role, userId, email, onExit }: { reposito
     {!demo&&<div className="role-banner">{roleLabel(role)}</div>}
     {demo&&<div className="demo-notice">Modo de prueba · los datos se guardan solo en este navegador</div>}
     <main className="main-area">
+      {import.meta.env.DEV&&demo&&data&&<Voice data={data} repository={repository} busy={busy||loading} act={act}/> }
       {error&&<div className="error-message top-error" role="alert"><span>{error}</span><button onClick={()=>setError('')} aria-label="Cerrar error"><X size={17}/></button></div>}
       {!data ? <div className="empty-state loading"><Building2 size={29}/><p>{loading?'Cargando edificio…':'No se pudo cargar el edificio.'}</p>{!loading&&<button className="primary" onClick={()=>void refresh()}>Reintentar</button>}{!loading&&!demo&&<button className="secondary" onClick={()=>void onExit()}>Cerrar sesión</button>}</div>
       : current ? <ApartmentDetail key={current.unit} apartment={current} state={states.get(current.unit)!} history={historyFor(data.cleanings,current.unit)} housekeepers={data.housekeepers} busy={busy||loading} canComplete={canClean(role)} schedules={data.schedules} scheduleActions={scheduleActions}
