@@ -54,6 +54,16 @@ test('vista de Torre Van Gogh: 20 pisos, 92 ventanas, navegación y acciones de 
     const moved={...agendaData,schedules:[...agendaData.schedules,{...planData.schedules[0],id:'later',unit:'102',date:'2026-12-19',time:'11:15'}]}
     const movedView=renderToStaticMarkup(createElement(Workday,{...props,data:moved,states:dueStates,today:'2026-12-18',actions:staff}))
     assert.ok(!movedView.includes('Servicio sugerido'))
+    const lateStates=new Map(dueStates)
+    for(const unit of ['102','103','803']){
+      lateStates.set(unit,apartmentStatus({unit,occupancy:'occupied'},[{unit,date:'2026-12-09',id:unit}],'2026-12-18'))
+    }
+    const lateData={...moved,schedules:[...moved.schedules,{...planData.schedules[0],id:'old',unit:'104',date:'2026-12-15'}]}
+    const lateView=renderToStaticMarkup(createElement(Workday,{...props,data:lateData,states:lateStates,today:'2026-12-18',actions:staff}))
+    for(const label of ['Servicios (4)','4 vencidos','1 ing. · 4 serv.','Programado para el','11:15'])assert.ok(lateView.includes(label),label)
+    assert.equal(lateView.match(/>Vencido</g)?.length,4)
+    assert.equal(lateView.match(/Apto 102/g)?.length,1)
+    assert.equal(lateView.match(/Servicio sugerido/g)?.length,1)
     const maidView=renderToStaticMarkup(createElement(ApartmentDetail,{apartment,state:states.get('803'),history:[],housekeepers:data.housekeepers,busy:false,canComplete:false,schedules:planData.schedules,scheduleActions,onBack:()=>{},onOccupancy:action,onAdd:action,onEdit:action,onDelete:action,onPostpone:action,onHousekeepers:action}))
     assert.ok(maidView.includes('Agenda del apartamento'))
     assert.ok(!maidView.includes('Registrar limpieza'))
