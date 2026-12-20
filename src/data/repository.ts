@@ -33,6 +33,11 @@ function initialData(): Data {
 
 const demoKey = import.meta.env?.DEV ? 'glass-voice-rules-v1' : 'glass-cleaning-demo-v1'
 
+// Local identifiers also work on a phone on a private HTTP development network.
+function demoId(){
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
+}
+
 export function demoRepository(): Repository {
   function read(): Data {
     const value = localStorage.getItem(demoKey)
@@ -57,7 +62,7 @@ export function demoRepository(): Repository {
   function add(data: Data, input: CleaningInput, sourceId?: string) {
     validateCleaning(input)
     find(data, input.unit)
-    data.cleanings.push({ ...input, id: crypto.randomUUID(), createdAt: new Date().toISOString(), sourceId })
+    data.cleanings.push({ ...input, id: demoId(), createdAt: new Date().toISOString(), sourceId })
     resetDeferrals(data, input.unit)
   }
   function openSchedule(data:Data,id:string) {
@@ -71,7 +76,7 @@ export function demoRepository(): Repository {
   return {
     async schedule(input) {
       validateSchedule(input);const data=read();find(data,input.unit);noDuplicate(data,input)
-      data.schedules.push({...input,id:crypto.randomUUID(),status:'scheduled',requestedBy:null,createdAt:new Date().toISOString(),cleaningId:null});write(data)
+      data.schedules.push({...input,id:demoId(),status:'scheduled',requestedBy:null,createdAt:new Date().toISOString(),cleaningId:null});write(data)
     },
     async reschedule(id,date,time) {
       const data=read(),s=openSchedule(data,id);validateSchedule({...s,date});noDuplicate(data,{...s,date},id);s.date=date;s.time=time;write(data)
