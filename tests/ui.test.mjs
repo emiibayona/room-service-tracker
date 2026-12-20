@@ -47,6 +47,22 @@ test('vista de Torre Van Gogh: 20 pisos, 92 ventanas, navegación y acciones de 
     const agenda=renderToStaticMarkup(createElement(Workday,{...props,data:agendaData,states:dueStates,today:'2026-12-18',actions:scheduleActions}))
     for(const label of ['Ingresos (1)','Servicios (2)','1 ing. · 2 serv.','Servicio sugerido'])assert.ok(agenda.includes(label),label)
     assert.equal(agenda.match(/Servicio sugerido/g)?.length,1)
+    const entry=agendaData.schedules[1]
+    const horizon={...agendaData,schedules:[
+      ...agendaData.schedules,
+      {...entry,id:'overdue-entry',unit:'104',date:'2026-12-17'},
+      {...entry,id:'tomorrow-entry',unit:'105',date:'2026-12-19',time:'08:45'},
+      {...entry,id:'day-2',unit:'106',date:'2026-12-20'},
+      {...entry,id:'day-3',unit:'201',date:'2026-12-21',time:'13:30'},
+      {...entry,id:'outside-window',unit:'202',date:'2026-12-22'},
+      {...entry,id:'cancelled-entry',unit:'203',date:'2026-12-21',status:'cancelled'},
+      {...entry,id:'future-service',unit:'204',kind:'Servicio',date:'2026-12-21'},
+    ]}
+    const horizonView=renderToStaticMarkup(createElement(Workday,{...props,data:horizon,states:dueStates,today:'2026-12-18',actions:scheduleActions}))
+    for(const label of ['Ingresos (5)','Ingresos vencidos','En 3 días','Apto 201','13:30','08:45','Fecha prevista','Hora prevista','Sin hora','Servicios (2)','Vencimiento','Hoy y los próximos 3 días','2 ing. · 2 serv.'])assert.ok(horizonView.includes(label),label)
+    for(const unit of ['202','203','204'])assert.ok(!horizonView.includes('Apto '+unit),unit)
+    assert.equal(horizonView.match(/class="arrival-group(?: arrival-group-overdue)?"/g)?.length,5)
+    assert.match(horizonView,/<time dateTime="13:30">13:30<\/time>/)
     const staff={...scheduleActions,canComplete:true,phones:{Lorena:'59899000000'}}
     const staffView=renderToStaticMarkup(createElement(Workday,{...props,data:agendaData,states:dueStates,today:'2026-12-18',actions:staff}))
     assert.ok(staffView.includes('https://wa.me/59899000000?text='))

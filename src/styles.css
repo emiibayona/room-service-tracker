@@ -275,7 +275,7 @@ label > input, label > select, label > textarea { width: 100%; margin-top: 6px; 
 .auth-divider { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12px; }
 .auth-divider > span { height: 1px; background: var(--line); flex: 1; }
 .auth-switch { background: none; color: #315780; padding: 7px 0; font-weight: 700; min-height: 44px; font-size: 13px; }
-.day-strip { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+.day-strip { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
 .day-strip button { display: flex; flex-direction: column; gap: 6px; justify-content: center; align-items: flex-start; min-height: 100px; padding: 11px 9px; text-align: left; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); }
 .day-strip button.selected { background: var(--navy); color: #fffdf5; border-color: var(--navy); }
 .day-strip button span { font-size: 11px; font-weight: 650; line-height: 1.25; }
@@ -292,6 +292,37 @@ label > input, label > select, label > textarea { width: 100%; margin-top: 6px; 
 .schedule-status.done { color: var(--green); background: #e0eee6; }
 .schedule-status.late { color: #984724; background: #f8e7da; }
 .schedule-status.cancelled { color: #626b79; background: #eae7e0; }
+.arrival-group { display: grid; gap: 10px; min-width: 0; }
+.arrival-group-heading {
+  display: flex; align-items: center; gap: 7px; color: var(--muted);
+  font-size: 13px; font-weight: 750; padding: 2px 4px;
+}
+.arrival-group-heading > span:first-of-type { flex: 1; min-width: 0; }
+.arrival-group-count {
+  background: #e5e3f9; color: #5144b6; border-radius: 999px;
+  padding: 3px 8px; font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.arrival-group-overdue .arrival-group-heading { color: #984724; }
+.arrival-group-overdue .arrival-group-count { background: #f8e7da; color: #984724; }
+.schedule-timing {
+  display: grid; grid-template-columns: minmax(0,1.45fr) minmax(0,1fr);
+  align-items: stretch; gap: 0; min-width: 0;
+  padding: 11px 10px; border: 1px solid #e2e3f5; border-radius: 13px;
+  background: linear-gradient(120deg,#f5f3ff,#f9faff);
+}
+.schedule-timing > div { display: flex; gap: 7px; align-items: flex-start; min-width: 0; }
+.schedule-timing > div > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.schedule-date-cell { padding-right: 7px; }
+.schedule-time-cell { padding-left: 10px; border-left: 1px solid #dedff1; }
+.schedule-timing svg { color: #5144c6; margin-top: 1px; }
+.timing-label { font-size: 11px; color: var(--muted); font-weight: 650; line-height: 1.25; }
+.schedule-timing time { color: var(--ink); font-weight: 750; font-size: 16px; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.schedule-time-cell time { font-size: 21px; letter-spacing: -.035em; }
+.timing-unspecified { color: var(--muted); font-weight: 650; font-size: 14px; line-height: 1.2; }
+.timing-relative { color: #5144b6; font-size: 11px; font-weight: 700; text-transform: capitalize; }
+.timing-late { border-color: #f0decf; background: #fff9f4; }
+.timing-late svg,.timing-late .timing-relative { color: #984724; }
+.timing-late .schedule-time-cell { border-color: #f0decf; }
 .schedule-note { overflow-wrap: anywhere; }
 .schedule-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .schedule-actions .small-button { flex: 1; min-width: 96px; font-size: 12px; padding: 7px 8px; }
@@ -382,6 +413,16 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .day-strip button.selected { border-color:transparent; }
 .day-strip button.selected span:last-child { color:#fff; }
 .day-strip button strong { font-size: clamp(15px,4vw,20px); }
+@media (min-width: 600px) {
+  .day-strip { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+@media (max-width: 355px) {
+  .schedule-timing { padding: 9px 7px; }
+  .schedule-timing > div { gap: 5px; }
+  .schedule-timing svg { width: 15px; height: 15px; }
+  .schedule-timing time { font-size: 15px; }
+  .schedule-time-cell time { font-size: 19px; }
+}
 .agenda-date,.empty-state,.schedule-card,.detail-card,.history-item,.inline-editor,
 .summary-panel button,.apartment-card,.countdown-panel {
   box-shadow: var(--lift); border-color: var(--line); border-radius: 18px;
