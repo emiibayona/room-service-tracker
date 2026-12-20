@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { Building2, CalendarDays, CheckCircle2, Cloud, CloudOff, RefreshCw, Settings as SettingsIcon, X } from 'lucide-react'
+import { Building2, CalendarClock, CalendarDays, CheckCircle2, Cloud, CloudOff, RefreshCw, Settings as SettingsIcon, X } from 'lucide-react'
 import { Building } from './components/Building.tsx'
 import { ApartmentDetail } from './components/ApartmentDetail.tsx'
 import { History } from './components/History.tsx'
 import { Settings } from './components/Settings.tsx'
 import { Login } from './components/Login.tsx'
 import { Brand } from './components/Brand.tsx'
+import { Workday } from './components/Workday.tsx'
+import { AccessGate } from './components/Access.tsx'
+import type { AccessRequest, Membership, Role, WorkerRole } from './data/team.ts'
+import { roleLabel, canClean } from './data/team.ts'
 import { apartmentStatus, floorOf, historyFor, localDate } from './data/model.ts'
 import type { Data } from './data/model.ts'
 import type { Repository } from './data/repository.ts'
 import { demoRepository } from './data/repository.ts'
-import { cloudRepository, supabase } from './data/supabase.ts'
+import { cloudRepository, getAccess, requestAccess, resubmitAccess, supabase } from './data/supabase.ts'
 
-type Page = 'building'|'history'|'settings'
+type Page = 'workday'|'building'|'history'|'settings'
 function messageOf(error:unknown) { return error instanceof Error ? error.message : 'No se pudo completar la operación.' }
 
 function useToday() {
@@ -38,19 +42,49 @@ export default function App() {
     const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,value)=>{if(active){setSession(value);setChecking(false)}})
     return ()=>{active=false;subscription.unsubscribe()}
   },[])
-  const userId=session?.user.id
-  const repository=useMemo(()=>demo?demoRepository():userId?cloudRepository(userId):null,[demo,userId])
+  const localRepository=useMemo(()=>demo?demoRepository():null,[demo])
   if(checking)return <div className="loading-page"><Building2 size={30}/><p>Conectando…</p></div>
-  if(!repository)return <Login onDemo={()=>setDemo(true)}/>
-  return <Workspace key={demo?'demo':userId} repository={repository} demo={demo} email={session?.user.email} onExit={async()=>{
-    if(demo)setDemo(false)
-    else if(supabase){const {error}=await supabase.auth.signOut();if(error)throw error}
-  }}/>
+  if(demo&&localRepository)return <Workspace repository={localRepository} demo role="admin" userId={null} onExit={async()=>setDemo(false)}/>
+  if(!session)return <Login onDemo={()=>setDemo(true)}/>
+  return <Authenticated key={session.user.id} session={session}/>
 }
 
-function Workspace({ repository, demo, email, onExit }: { repository:Repository; demo:boolean; email?:string; onExit:()=>Promise<void> }) {
+function Authenticated({session}:{session:Session}){
+  const userId=session.user.id
+  const [access,setAccess]=useState<{member:Membership|null;request:AccessRequest|null}|null>(null)
+  const [busy,setBusy]=useState(true)
+  const [error,setError]=useState('')
+  const refresh=useCallback(async()=>{
+    setBusy(true);setError('')
+    try{
+      const next=await getAccess(userId)
+      setAccess(prev=>JSON.stringify(prev)===JSON.stringify(next)?prev:next)
+    }catch(e){setAccess(null);setError(messageOf(e))}
+    finally{setBusy(false)}
+  },[userId])
+  useEffect(()=>{
+    let active=true
+    void refresh()
+    const check=()=>{if(active&&document.visibilityState==='visible')void refresh()}
+    const interval=window.setInterval(check,60_000)
+    document.addEventListener('visibilitychange',check)
+    return ()=>{active=false;window.clearInterval(interval);document.removeEventListener('visibilitychange',check)}
+  },[refresh])
+  const repository=useMemo(()=>access?.member?cloudRepository(access.member):null,[access])
+  async function signOut(){if(supabase){const {error}=await supabase.auth.signOut();if(error)throw error}}
+  async function submit(role:WorkerRole){
+    setBusy(true);setError('')
+    try{if(!session.user.email)throw new Error('La cuenta necesita un correo confirmado.');await requestAccess(userId,session.user.email,role);await refresh()}
+    catch(e){setError(messageOf(e))}finally{setBusy(false)}
+  }
+  if(repository&&access?.member)return <Workspace key={access.member.ownerId+':'+access.member.role+':'+access.member.housekeeper} repository={repository} demo={false} role={access.member.role} userId={userId} email={session.user.email} onExit={signOut}/>
+  if(!access)return <div className="loading-page"><Building2 size={30}/><p>{busy?'Verificando acceso…':error||'No se pudo verificar el acceso.'}</p>{!busy&&<button className="primary" onClick={()=>void refresh()}>Reintentar</button>}<button className="secondary" onClick={()=>void signOut().catch(e=>setError(messageOf(e)))}>Cerrar sesión</button></div>
+  return <AccessGate request={access.request} email={session.user.email} busy={busy} error={error} onRequest={role=>void submit(role)} onResubmit={()=>{setBusy(true);void resubmitAccess(userId).then(refresh).catch(e=>setError(messageOf(e))).finally(()=>setBusy(false))}} onRefresh={()=>void refresh()} onExit={()=>void signOut().catch(e=>setError(messageOf(e)))}/>
+}
+
+function Workspace({ repository, demo, role, userId, email, onExit }: { repository:Repository; demo:boolean; role:Role; userId:string|null; email?:string; onExit:()=>Promise<void> }) {
   const [data,setData]=useState<Data|null>(null)
-  const [page,setPage]=useState<Page>('building')
+  const [page,setPage]=useState<Page>('workday')
   const [floor,setFloor]=useState<number|null>(null)
   const [room,setRoom]=useState<string|null>(null)
   const [loading,setLoading]=useState(true)
@@ -94,6 +128,7 @@ function Workspace({ repository, demo, email, onExit }: { repository:Repository;
   }
   const states=useMemo(()=>new Map((data?.apartments??[]).map(a=>[a.unit,apartmentStatus(a,data?.cleanings??[],today)])),[data,today])
   const current=data?.apartments.find(a=>a.unit===room)
+  const scheduleActions={busy:busy||loading,canComplete:canClean(role),userId,onSchedule:(input:import('./data/team.ts').ScheduleInput)=>act(()=>repository.schedule(input),'Limpieza programada'),onComplete:(id:string,date:string)=>act(()=>repository.completeSchedule(id,date),'Limpieza realizada'),onReschedule:(id:string,date:string)=>act(()=>repository.reschedule(id,date),'Fecha actualizada'),onCancel:(id:string)=>act(()=>repository.cancelSchedule(id),'Programación cancelada')}
   function navigate(next:Page){setPage(next);setRoom(null);setFloor(null);window.scrollTo({top:0})}
   function openRoom(unit:string){setPage('building');setFloor(floorOf(unit));setRoom(unit);window.scrollTo({top:0})}
   function back(){setRoom(null);window.scrollTo({top:0})}
@@ -103,24 +138,26 @@ function Workspace({ repository, demo, email, onExit }: { repository:Repository;
       <div className="topbar-inner"><button className="brand" aria-label="Ir al edificio" onClick={()=>navigate('building')}><Brand/></button>
       <div className="topbar-right"><span className={'connection '+(demo?'local':'')} title={demo?'Datos locales':'Conectado a Supabase'}>{demo?<CloudOff size={16}/>:<Cloud size={16}/>}<span>{demo?'Local':'Nube'}</span></span><button className="header-button" disabled={busy||loading} aria-label="Recargar datos" onClick={()=>void refresh()}><RefreshCw size={20} className={loading?'spin':''}/></button></div></div>
     </header>
+    {!demo&&<div className="role-banner">{roleLabel(role)}</div>}
     {demo&&<div className="demo-notice">Modo de prueba · los datos se guardan solo en este navegador</div>}
     <main className="main-area">
       {error&&<div className="error-message top-error" role="alert"><span>{error}</span><button onClick={()=>setError('')} aria-label="Cerrar error"><X size={17}/></button></div>}
       {!data ? <div className="empty-state loading"><Building2 size={29}/><p>{loading?'Cargando edificio…':'No se pudo cargar el edificio.'}</p>{!loading&&<button className="primary" onClick={()=>void refresh()}>Reintentar</button>}{!loading&&!demo&&<button className="secondary" onClick={()=>void onExit()}>Cerrar sesión</button>}</div>
-      : current ? <ApartmentDetail key={current.unit} apartment={current} state={states.get(current.unit)!} history={historyFor(data.cleanings,current.unit)} housekeepers={data.housekeepers} busy={busy||loading}
+      : current ? <ApartmentDetail key={current.unit} apartment={current} state={states.get(current.unit)!} history={historyFor(data.cleanings,current.unit)} housekeepers={data.housekeepers} busy={busy||loading} canComplete={canClean(role)} schedules={data.schedules} scheduleActions={scheduleActions}
         onBack={back} onOccupancy={value=>act(()=>repository.setOccupancy(current.unit,value),'Ocupación actualizada')}
         onAdd={input=>act(()=>repository.addCleaning(input),'Limpieza registrada')}
         onEdit={(id,input)=>act(()=>repository.editCleaning(id,input),'Limpieza actualizada')}
         onDelete={id=>act(()=>repository.deleteCleaning(id),'Limpieza eliminada')}
         onPostpone={()=>act(()=>repository.postpone(current.unit),'Limpieza aplazada 3 días')}
         onHousekeepers={names=>act(()=>repository.setHousekeepers(current.unit,names),'Responsables actualizados')}/>
-      : page==='building'?<Building data={data} states={states} selectedFloor={floor} onFloor={chooseFloor} onRoom={openRoom}/>
+      : page==='workday'?<Workday data={data} states={states} today={today} actions={scheduleActions} onRoom={openRoom}/>
+      : page==='building'?<Building restricted={role==='mucama'} data={data} states={states} selectedFloor={floor} onFloor={chooseFloor} onRoom={openRoom}/>
       :page==='history'?<History cleanings={data.cleanings} onRoom={openRoom}/>
-      :<Settings data={data} demo={demo} email={email} busy={busy||loading} onExit={()=>void onExit().catch(e=>setError(messageOf(e)))} onImport={records=>act(()=>repository.importHistory(records),'Historial importado')}/>}
+      :<Settings data={data} demo={demo} role={role} email={email} busy={busy||loading} onExit={()=>void onExit().catch(e=>setError(messageOf(e)))} onImport={records=>act(()=>repository.importHistory(records),'Historial importado')}/>}
     </main>
     {notice&&<div className="toast" role="status"><CheckCircle2 size={20}/>{notice}</div>}
     <nav className="bottom-nav" aria-label="Navegación principal">
-      {([{page:'building',label:'Edificio',Icon:Building2},{page:'history',label:'Historial',Icon:CalendarDays},{page:'settings',label:'Datos',Icon:SettingsIcon}] as const).map(({page:target,label,Icon})=>
+      {([{page:'workday',label:'Mi día',Icon:CalendarClock},{page:'building',label:'Edificio',Icon:Building2},{page:'history',label:'Historial',Icon:CalendarDays},{page:'settings',label:'Datos',Icon:SettingsIcon}] as const).map(({page:target,label,Icon})=>
         <button key={target} className={page===target?'active':''} aria-current={page===target?'page':undefined} onClick={()=>navigate(target)}><Icon size={22}/><span>{label}</span></button>)}
     </nav>
   </div>
