@@ -6,8 +6,8 @@ import { roleLabel } from '../data/team.ts'
 import type { Role } from '../data/team.ts'
 import { parseLegacy } from '../data/model.ts'
 
-export function Settings({ data, demo, email, busy, role, onExit, onImport }: {
-  data:Data; demo:boolean; email?:string; busy:boolean; role:Role; onExit:()=>void; onImport:(records:LegacyCleaning[])=>Promise<boolean>
+export function Settings({ onPhone,data, demo, email, busy, role, onExit, onImport }: {
+  onPhone:(name:string,phone:string)=>Promise<boolean>; data:Data; demo:boolean; email?:string; busy:boolean; role:Role; onExit:()=>void; onImport:(records:LegacyCleaning[])=>Promise<boolean>
 }) {
   const file=useRef<HTMLInputElement>(null)
   const [message,setMessage]=useState('')
@@ -21,7 +21,7 @@ export function Settings({ data, demo, email, busy, role, onExit, onImport }: {
     }catch(e){setPending([]);setMessage(e instanceof Error?e.message:'No se pudo leer el respaldo.')}
   }
   function download() {
-    const blob = new Blob([JSON.stringify(data,null,2)],{type:'application/json'})
+    const blob = new Blob([JSON.stringify({...data,phones:undefined},null,2)],{type:'application/json'})
     const url=URL.createObjectURL(blob),a=document.createElement('a')
     a.href=url;a.download='vidrios-respaldo-'+new Date().toISOString().slice(0,10)+'.json';a.click()
     setTimeout(()=>URL.revokeObjectURL(url),1000)
@@ -32,6 +32,18 @@ export function Settings({ data, demo, email, busy, role, onExit, onImport }: {
       <p className="muted">{demo?'Las pruebas permanecen en este navegador. No se envían a Supabase.':email||'Sesión privada'}</p>
       <button className="secondary full-width" onClick={onExit} disabled={busy}><LogOut size={18}/>{demo?'Salir del modo de prueba':'Cerrar sesión'}</button>
     </section>
+    {!demo&&role==='admin'&&<section className="inline-editor">
+      <h2>WhatsApp de las mucamas</h2>
+      <p className="muted">Incluí el código de país. Dejá vacío para quitar el número.</p>
+      {data.housekeepers.map(name=><form className="schedule-actions" key={name} onSubmit={e=>{
+        e.preventDefault()
+        const value=String(new FormData(e.currentTarget).get('phone')).replace(/[^0-9]/g,'')
+        void onPhone(name,value)
+      }}>
+        <label style={{flex:1,minWidth:140}}>{name}<input name="phone" type="tel" pattern="[+]?[1-9][0-9]{7,14}" title="Código de país y número sin espacios" placeholder="+598…" defaultValue={data.phones?.[name]||''}/></label>
+        <button disabled={busy} className="secondary small-button">Guardar</button>
+      </form>)}
+    </section>}
     {!demo&&role==='admin'&&<TeamPanel housekeepers={data.housekeepers}/>}
     {role!=='mucama'&&<><section className="detail-card"><div className="card-heading"><Download size={21}/><h2>Exportar datos</h2></div>
       <p className="muted">Descargá una copia del historial, apartamentos y responsables.</p>

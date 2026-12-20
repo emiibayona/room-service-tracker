@@ -128,7 +128,7 @@ function Workspace({ repository, demo, role, userId, email, onExit }: { reposito
   }
   const states=useMemo(()=>new Map((data?.apartments??[]).map(a=>[a.unit,apartmentStatus(a,data?.cleanings??[],today)])),[data,today])
   const current=data?.apartments.find(a=>a.unit===room)
-  const scheduleActions={busy:busy||loading,canComplete:canClean(role),userId,onSchedule:(input:import('./data/team.ts').ScheduleInput)=>act(()=>repository.schedule(input),'Limpieza programada'),onComplete:(id:string,date:string)=>act(()=>repository.completeSchedule(id,date),'Limpieza realizada'),onReschedule:(id:string,date:string)=>act(()=>repository.reschedule(id,date),'Fecha actualizada'),onCancel:(id:string)=>act(()=>repository.cancelSchedule(id),'Programación cancelada')}
+  const scheduleActions={phones:data?.phones,onSuggested:(unit:string,date:string,time:string)=>act(()=>repository.addCleaning({unit,date,time,kind:'Servicio',note:''}),'Servicio registrado'),busy:busy||loading,canComplete:canClean(role),userId,onSchedule:(input:import('./data/team.ts').ScheduleInput)=>act(()=>repository.schedule(input),'Limpieza programada'),onComplete:(id:string,date:string,time?:string)=>act(()=>repository.completeSchedule(id,date,time),'Limpieza realizada'),onReschedule:(id:string,date:string,time?:string)=>act(()=>repository.reschedule(id,date,time),'Fecha actualizada'),onCancel:(id:string)=>act(()=>repository.cancelSchedule(id),'Programación cancelada')}
   function navigate(next:Page){setPage(next);setRoom(null);setFloor(null);window.scrollTo({top:0})}
   function openRoom(unit:string){setPage('building');setFloor(floorOf(unit));setRoom(unit);window.scrollTo({top:0})}
   function back(){setRoom(null);window.scrollTo({top:0})}
@@ -153,7 +153,7 @@ function Workspace({ repository, demo, role, userId, email, onExit }: { reposito
       : page==='workday'?<Workday data={data} states={states} today={today} actions={scheduleActions} onRoom={openRoom}/>
       : page==='building'?<Building restricted={role==='mucama'} data={data} states={states} selectedFloor={floor} onFloor={chooseFloor} onRoom={openRoom}/>
       :page==='history'?<History cleanings={data.cleanings} onRoom={openRoom}/>
-      :<Settings data={data} demo={demo} role={role} email={email} busy={busy||loading} onExit={()=>void onExit().catch(e=>setError(messageOf(e)))} onImport={records=>act(()=>repository.importHistory(records),'Historial importado')}/>}
+      :<Settings onPhone={(name,phone)=>act(()=>repository.savePhone!(name,phone),'Contacto actualizado')} data={data} demo={demo} role={role} email={email} busy={busy||loading} onExit={()=>void onExit().catch(e=>setError(messageOf(e)))} onImport={records=>act(()=>repository.importHistory(records),'Historial importado')}/>}
     </main>
     {notice&&<div className="toast" role="status"><CheckCircle2 size={20}/>{notice}</div>}
     <nav className="bottom-nav" aria-label="Navegación principal">

@@ -5,6 +5,7 @@ import { apartmentStatus, deferredDate, localDate, validateCleaning, compareClea
 import type { Apartment, Cleaning, CleaningInput, Data, LegacyCleaning, Occupancy } from './model.ts'
 
 export interface Repository {
+  savePhone?:(name:string,phone:string)=>Promise<void>
   load(): Promise<Data>
   setOccupancy(unit: string, value: Occupancy): Promise<void>
   addCleaning(input: CleaningInput): Promise<void>
@@ -14,9 +15,9 @@ export interface Repository {
   setHousekeepers(unit: string, names: string[]): Promise<void>
   importHistory(records: LegacyCleaning[]): Promise<void>
   schedule(input: ScheduleInput):Promise<void>
-  reschedule(id:string, date:string):Promise<void>
+  reschedule(id:string, date:string,time?:string):Promise<void>
   cancelSchedule(id:string):Promise<void>
-  completeSchedule(id:string, date:string):Promise<void>
+  completeSchedule(id:string, date:string,time?:string):Promise<void>
 }
 
 function initialData(): Data {
@@ -72,12 +73,12 @@ export function demoRepository(): Repository {
       validateSchedule(input);const data=read();find(data,input.unit);noDuplicate(data,input)
       data.schedules.push({...input,id:crypto.randomUUID(),status:'scheduled',requestedBy:null,createdAt:new Date().toISOString(),cleaningId:null});write(data)
     },
-    async reschedule(id,date) {
-      const data=read(),s=openSchedule(data,id);validateSchedule({...s,date});noDuplicate(data,{...s,date},id);s.date=date;write(data)
+    async reschedule(id,date,time) {
+      const data=read(),s=openSchedule(data,id);validateSchedule({...s,date});noDuplicate(data,{...s,date},id);s.date=date;s.time=time;write(data)
     },
     async cancelSchedule(id) {const data=read();openSchedule(data,id).status='cancelled';write(data)},
-    async completeSchedule(id,date) {
-      const data=read(),s=openSchedule(data,id);add(data,{unit:s.unit,kind:s.kind,date,note:s.note});s.status='completed';s.cleaningId=data.cleanings.at(-1)!.id;write(data)
+    async completeSchedule(id,date,time) {
+      const data=read(),s=openSchedule(data,id);add(data,{unit:s.unit,kind:s.kind,date,time,note:s.note});s.status='completed';s.cleaningId=data.cleanings.at(-1)!.id;write(data)
     },
     async load() { return read() },
     async setOccupancy(unit, value) {

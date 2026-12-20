@@ -14,12 +14,13 @@ export type Cleaning = {
   unit: string
   kind: CleaningKind
   date: string
+  time?: string
   note: string
   createdAt: string
   sourceId?: string
 }
-export type CleaningInput = Pick<Cleaning, 'unit' | 'kind' | 'date' | 'note'>
-export type Data = { apartments: Apartment[]; cleanings: Cleaning[]; housekeepers: string[]; schedules: Schedule[] }
+export type CleaningInput = Pick<Cleaning, 'unit' | 'kind' | 'date' | 'time' | 'note'>
+export type Data = { phones?:Record<string,string>; apartments: Apartment[]; cleanings: Cleaning[]; housekeepers: string[]; schedules: Schedule[] }
 export type Status = 'free' | 'unknown' | 'no-history' | 'due' | 'soon' | 'current'
 export type ApartmentStatus = { status: Status; latest: Cleaning | null; dueDate: string | null; days: number | null; deferred: boolean }
 
