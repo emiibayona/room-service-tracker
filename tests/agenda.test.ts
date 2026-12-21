@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { arrivalGroups, plannedForDay, validateSchedule } from '../src/data/team.ts'
+import { arrivalGroups, plannedForDay, scheduleWorkDate, validateSchedule } from '../src/data/team.ts'
 import type { Schedule } from '../src/data/team.ts'
 import { demoRepository } from '../src/data/repository.ts'
 import { apartmentStatus, dateAfter, localDate } from '../src/data/model.ts'
@@ -21,33 +21,66 @@ test('agenda: vistas de hoy, atrasados y días futuros sin mezclar tareas cerrad
   validateSchedule({...base,date:'2026-12-20'},today)
 })
 
-test('ingresos: hoy, vencidos y tres días siguientes inclusive; orden y cambio de año',()=>{
+test('ingresos: cada día de trabajo corresponde al ingreso del día siguiente; vencidos solo se acumulan hoy',()=>{
   const today='2026-12-30'
   const entry:Schedule={id:'base',unit:'803',kind:'Ingreso',date:today,note:'',requestedBy:null,createdAt:'',cleaningId:null,status:'scheduled'}
   const tasks:Schedule[]=[
     {...entry,id:'day3',date:'2027-01-02',time:'13:20'},
     {...entry,id:'late',date:'2026-12-29'},
-    {...entry,id:'no-time'},
-    {...entry,id:'scheduled-early',time:'09:15'},
-    {...entry,id:'scheduled-late',time:'11:40'},
-    {...entry,id:'day1',date:'2026-12-31'},
+    {...entry,id:'arrives-today'},
+    {...entry,id:'no-time',date:'2026-12-31'},
+    {...entry,id:'scheduled-early',date:'2026-12-31',time:'09:15'},
+    {...entry,id:'scheduled-late',date:'2026-12-31',time:'11:40'},
     {...entry,id:'day2',date:'2027-01-01'},
     {...entry,id:'day4',date:'2027-01-03'},
-    {...entry,id:'closed',status:'completed'},
+    {...entry,id:'day5',date:'2027-01-04'},
+    {...entry,id:'closed',date:'2026-12-31',status:'completed'},
     {...entry,id:'cancelled',date:'2027-01-02',status:'cancelled'},
     {...entry,id:'service',kind:'Servicio'},
   ]
   const groups=arrivalGroups(tasks,today,today)
   assert.deepEqual(groups.map(g=>[g.overdue,g.date,g.arrivals.map(s=>s.id)]),[
-    [true,today,['late']],
+    [true,today,['late','arrives-today']],
     [false,today,['scheduled-early','scheduled-late','no-time']],
-    [false,'2026-12-31',['day1']],
-    [false,'2027-01-01',['day2']],
-    [false,'2027-01-02',['day3']],
   ])
-  assert.deepEqual(arrivalGroups(tasks,'2027-01-02',today).flatMap(g=>g.arrivals.map(s=>s.id)),['day3'])
-  assert.deepEqual(arrivalGroups(tasks,'2027-01-03',today).flatMap(g=>g.arrivals.map(s=>s.id)),['day4'])
-  assert.deepEqual(arrivalGroups(tasks,'2026-12-29',today).flatMap(g=>g.arrivals.map(s=>s.id)),['late'])
+  for(const [day,ids] of [
+    ['2026-12-28',['late']],
+    ['2026-12-29',['arrives-today']],
+    ['2026-12-31',['day2']],
+    ['2027-01-01',['day3']],
+    ['2027-01-02',['day4']],
+    ['2027-01-03',['day5']],
+    ['2027-01-04',[]],
+  ] as const){
+    const selectedGroups=arrivalGroups(tasks,day,today)
+    assert.deepEqual(selectedGroups.flatMap(g=>g.arrivals.map(s=>s.id)),ids)
+    assert.ok(selectedGroups.every(g=>!g.overdue))
+  }
+  assert.equal(scheduleWorkDate({kind:'Ingreso',date:'2027-01-01'}),'2026-12-31')
+  assert.equal(scheduleWorkDate({kind:'Servicio',date:'2027-01-01'}),'2027-01-01')
+  assert.ok(plannedForDay(tasks,today,today).some(s=>s.id==='service'))
+  assert.equal(tasks.find(s=>s.id==='day2')!.date,'2027-01-01')
+})
+
+test('un ingreso admite limpieza el día anterior sin alterar su fecha u hora original',async()=>{
+  const values=new Map<string,string>()
+  const original=globalThis.localStorage
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>values.set(k,v)}})
+  try {
+    const repo=demoRepository(),today=localDate(),arrival=dateAfter(today,1)
+    await repo.schedule({unit:'803',kind:'Ingreso',date:arrival,time:'14:00',note:''})
+    let data=await repo.load()
+    const id=data.schedules[0].id
+    assert.equal(plannedForDay(data.schedules,today,today)[0].id,id)
+    await repo.completeSchedule(id,today,'10:00')
+    data=await repo.load()
+    assert.equal(data.schedules[0].date,arrival)
+    assert.equal(data.schedules[0].time,'14:00')
+    assert.equal(data.schedules[0].status,'completed')
+    assert.equal(data.cleanings[0].date,today)
+    assert.equal(data.cleanings[0].time,'10:00')
+    assert.equal(arrivalGroups(data.schedules,today,today).length,0)
+  }finally {Object.defineProperty(globalThis,'localStorage',{configurable:true,value:original})}
 })
 
 test('agenda local: programar no registra limpieza; completar sí; evitar duplicados y cancelar',async()=>{

@@ -304,6 +304,12 @@ label > input, label > select, label > textarea { width: 100%; margin-top: 6px; 
 }
 .arrival-group-overdue .arrival-group-heading { color: #984724; }
 .arrival-group-overdue .arrival-group-count { background: #f8e7da; color: #984724; }
+.arrival-deadline {
+  display: flex; align-items: center; gap: 7px; padding: 9px 10px;
+  border-radius: 11px; background: #eae7ff; color: #4835bb;
+  font-size: 12px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.arrival-deadline-late { background: #f8e7da; color: #984724; }
 .schedule-timing {
   display: grid; grid-template-columns: minmax(0,1.45fr) minmax(0,1fr);
   align-items: stretch; gap: 0; min-width: 0;

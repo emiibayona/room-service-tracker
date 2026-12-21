@@ -16,26 +16,29 @@ export function validateSchedule(input:ScheduleInput, today=localDate()) {
   if (!isDate(input.date) || input.date<today) throw new Error('Elegí hoy o una fecha futura.')
   if (input.note.trim().length>500) throw new Error('La observación no puede superar 500 caracteres.')
 }
+// The stored date is the actual arrival date, not the window-cleaning deadline.
+export function scheduleWorkDate(schedule:Pick<ScheduleInput,'kind'|'date'>) {
+  return schedule.kind==='Ingreso'?dateAfter(schedule.date,-1):schedule.date
+}
+
 export function plannedForDay(schedules:Schedule[], day:string, today:string) {
-  return schedules.filter(s=>s.status==='scheduled' && (s.date===day || (day===today && s.date<today)))
-    .sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'99').localeCompare(b.time||'99')||Number(a.unit)-Number(b.unit))
+  return schedules.filter(s=>{
+    if(s.status!=='scheduled')return false
+    const workDate=scheduleWorkDate(s)
+    return workDate===day||(day===today&&workDate<today)
+  }).sort((a,b)=>scheduleWorkDate(a).localeCompare(scheduleWorkDate(b))||(a.time||'99').localeCompare(b.time||'99')||Number(a.unit)-Number(b.unit))
 }
 
 export const ARRIVAL_LOOKAHEAD_DAYS = 3
 
-// Today includes outstanding arrivals and the next three calendar days.
-// Selecting another date keeps the agenda focused on that specific day.
+// Each selected workday shows arrivals to prepare for that day. Only today
+// also includes pending arrivals whose preparation deadline has passed.
 export function arrivalGroups(schedules:Schedule[], selected:string, today:string) {
-  const days=selected===today
-    ? Array.from({length:ARRIVAL_LOOKAHEAD_DAYS+1},(_,i)=>dateAfter(today,i))
-    : [selected]
   const groups:{date:string;overdue:boolean;arrivals:Schedule[]}[]=[]
-  for(const day of days){
-    const arrivals=plannedForDay(schedules,day,today).filter(s=>s.kind==='Ingreso')
-    const overdue=arrivals.filter(s=>s.date<day)
-    if(overdue.length)groups.push({date:day,overdue:true,arrivals:overdue})
-    const sameDay=arrivals.filter(s=>s.date===day)
-    if(sameDay.length)groups.push({date:day,overdue:false,arrivals:sameDay})
-  }
+  const arrivals=plannedForDay(schedules,selected,today).filter(s=>s.kind==='Ingreso')
+  const overdue=arrivals.filter(s=>scheduleWorkDate(s)<selected)
+  if(overdue.length)groups.push({date:selected,overdue:true,arrivals:overdue})
+  const sameDay=arrivals.filter(s=>scheduleWorkDate(s)===selected)
+  if(sameDay.length)groups.push({date:selected,overdue:false,arrivals:sameDay})
   return groups
 }
