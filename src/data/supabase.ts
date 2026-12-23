@@ -8,7 +8,7 @@ import type { Repository } from './repository.ts'
 
 const url = import.meta.env.VITE_SUPABASE_URL?.trim()
 const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY)?.trim()
-export const supabase = url && key ? createClient(url, key) : null
+export const supabase = !import.meta.env.DEV && url && key ? createClient(url, key) : null
 export const authRedirect = () => new URL('/', window.location.origin).href
 type AptRow = { unit:string; occupancy:Occupancy; deferred_until:string|null; deferred_for_id:string|null }
 type PersonRow = {name:string}
