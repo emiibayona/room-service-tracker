@@ -2,7 +2,7 @@ import type { Schedule } from './team.ts'
 
 export type Occupancy = 'unknown' | 'occupied' | 'free'
 export type CleaningKind = 'Ingreso' | 'Servicio'
-export type Apartment = {
+export type Apartment = { declinedOn?:string|null;
   unit: string
   housekeepers: string[]
   occupancy: Occupancy
@@ -20,7 +20,7 @@ export type Cleaning = {
   sourceId?: string
 }
 export type CleaningInput = Pick<Cleaning, 'unit' | 'kind' | 'date' | 'time' | 'note'>
-export type Data = { phones?:Record<string,string>; apartments: Apartment[]; cleanings: Cleaning[]; housekeepers: string[]; schedules: Schedule[] }
+export type Data = { events?:{id:number;actor:string;entity:string;operation:string;unit:string;detail:string;happened_at:string}[]; phones?:Record<string,string>; apartments: Apartment[]; cleanings: Cleaning[]; housekeepers: string[]; schedules: Schedule[] }
 export type Status = 'free' | 'unknown' | 'no-history' | 'due' | 'soon' | 'current'
 export type ApartmentStatus = { status: Status; latest: Cleaning | null; dueDate: string | null; days: number | null; deferred: boolean }
 
@@ -65,6 +65,11 @@ export function apartmentStatus(apartment: Apartment, cleanings: Cleaning[], tod
   const base = { latest, dueDate: null, days: null, deferred: false }
   if (apartment.occupancy === 'free') return { ...base, status: 'free' }
   if (apartment.occupancy === 'unknown') return { ...base, status: 'unknown' }
+  if(apartment.declinedOn && (!latest || apartment.declinedOn>latest.date)){
+    const dueDate=dateAfter(apartment.declinedOn,7)
+    const days=daysBetween(today,dueDate)
+    return {latest,dueDate,days,deferred:false,status:days<=0?'due':days<=2?'soon':'current'}
+  }
   if (!latest) return { ...base, status: 'no-history' }
   const regularDue = dateAfter(latest.date, 7)
   const deferred = apartment.deferredForId === latest.id && !!apartment.deferredUntil

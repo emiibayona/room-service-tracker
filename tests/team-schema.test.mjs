@@ -18,7 +18,7 @@ test('equipo compartido: aprobación, aislamiento RLS, agenda y finalización at
   try{
     await db.exec(`create schema auth;
       create table auth.users(id uuid primary key,email_confirmed_at timestamptz);
-      create role authenticated; create role anon;
+      create role authenticated; create role anon; create role service_role bypassrls;
       create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
       create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('email',current_setting('request.jwt.claim.email',true))$$;
       grant usage on schema auth to authenticated,anon;
@@ -72,6 +72,21 @@ test('equipo compartido: aprobación, aislamiento RLS, agenda y finalización at
     assert.equal(await count('glass_cleanings'),1)
     await db.query("select public.glass_postpone('803')")
     assert.ok((await one("select deferred_until from public.glass_apartments where unit='803'")).deferred_until)
+    await db.exec('reset role')
+    await db.exec(readFileSync(base+'/supabase/migrations/20261230013712_work_orders.sql','utf8'))
+    await as(maid,'maid@example.test')
+    assert.equal(await count('glass_apartments'),92)
+    const req=await one("insert into glass_schedules(owner_id,unit,kind,scheduled_on,status) values ($1,'101','Servicio',$2,'requested') returning id",[admin,today])
+    assert.equal((await db.query("update glass_schedules set status='scheduled' where id=$1 returning id",[req.id])).rows.length,0)
+    await as(worker,'worker@example.test')
+    await db.query("update glass_schedules set status='scheduled', weekly=true where id=$1",[req.id])
+    await db.query("select public.glass_complete_timed($1,$2,'09:15')",[req.id,today])
+    assert.equal(await count('glass_schedules',"where weekly and status='scheduled' and scheduled_on=(now() at time zone 'America/Montevideo')::date+7"),1)
+    await db.query("select public.glass_refuse('803',null)")
+    assert.equal(await count('glass_apartments',"where declined_on is not null"),1)
+    assert.equal(await count('glass_events'),0)
+    await as(admin,'admin@example.test')
+    assert.ok(await count('glass_events')>0)
     await as(stranger,'stranger@example.test')
     assert.equal(await count('glass_schedules'),0)
     assert.equal(await count('glass_cleanings'),0)

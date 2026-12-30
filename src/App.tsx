@@ -1,3 +1,4 @@
+import { Activity, Requests } from './components/Roles.tsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Building2, CalendarClock, CalendarDays, CheckCircle2, Cloud, CloudOff, RefreshCw, Settings as SettingsIcon, X } from 'lucide-react'
@@ -44,7 +45,7 @@ export default function App() {
   },[])
   const localRepository=useMemo(()=>demo?demoRepository():null,[demo])
   if(checking)return <div className="loading-page"><Building2 size={30}/><p>Conectando…</p></div>
-  if(demo&&localRepository)return <Workspace repository={localRepository} demo role="admin" userId={null} onExit={async()=>setDemo(false)}/>
+  if(demo&&localRepository)return <Workspace repository={localRepository} demo role="vidriero" userId={null} onExit={async()=>setDemo(false)}/>
   if(!session)return <Login onDemo={()=>setDemo(true)}/>
   return <Authenticated key={session.user.id} session={session}/>
 }
@@ -84,7 +85,7 @@ function Authenticated({session}:{session:Session}){
 
 function Workspace({ repository, demo, role, userId, email, onExit }: { repository:Repository; demo:boolean; role:Role; userId:string|null; email?:string; onExit:()=>Promise<void> }) {
   const [data,setData]=useState<Data|null>(null)
-  const [page,setPage]=useState<Page>('workday')
+  const [page,setPage]=useState<Page>(role==='mucama'?'building':'workday')
   const [floor,setFloor]=useState<number|null>(null)
   const [room,setRoom]=useState<string|null>(null)
   const [loading,setLoading]=useState(true)
@@ -128,7 +129,10 @@ function Workspace({ repository, demo, role, userId, email, onExit }: { reposito
   }
   const states=useMemo(()=>new Map((data?.apartments??[]).map(a=>[a.unit,apartmentStatus(a,data?.cleanings??[],today)])),[data,today])
   const current=data?.apartments.find(a=>a.unit===room)
-  const scheduleActions={phones:data?.phones,onSuggested:(unit:string,date:string,time:string)=>act(()=>repository.addCleaning({unit,date,time,kind:'Servicio',note:''}),'Servicio registrado'),busy:busy||loading,canComplete:canClean(role),userId,onSchedule:(input:import('./data/team.ts').ScheduleInput)=>act(()=>repository.schedule(input),'Limpieza programada'),onComplete:(id:string,date:string,time?:string)=>act(()=>repository.completeSchedule(id,date,time),'Limpieza realizada'),onReschedule:(id:string,date:string,time?:string)=>act(()=>repository.reschedule(id,date,time),'Fecha actualizada'),onCancel:(id:string)=>act(()=>repository.cancelSchedule(id),'Programación cancelada')}
+  const scheduleActions={
+    refuse:(unit:string,id?:string)=>void act(()=>repository.refuse(unit,id),'Servicio declinado · próximo en 7 días'),
+    review:(id:string,accept:boolean)=>void act(()=>repository.review(id,accept),accept?'Servicio aceptado':'Solicitud declinada'),
+    phones:data?.phones,onSuggested:(unit:string,date:string,time:string)=>act(()=>repository.addCleaning({unit,date,time,kind:'Servicio',note:''}),'Servicio registrado'),busy:busy||loading,canComplete:canClean(role),userId,onSchedule:(input:import('./data/team.ts').ScheduleInput)=>act(()=>repository.schedule(input),'Limpieza programada'),onComplete:(id:string,date:string,time?:string)=>act(()=>repository.completeSchedule(id,date,time),'Limpieza realizada'),onReschedule:(id:string,date:string,time?:string)=>act(()=>repository.reschedule(id,date,time),'Fecha actualizada'),onCancel:(id:string)=>act(()=>repository.cancelSchedule(id),'Programación cancelada')}
   function navigate(next:Page){setPage(next);setRoom(null);setFloor(null);window.scrollTo({top:0})}
   function openRoom(unit:string){setPage('building');setFloor(floorOf(unit));setRoom(unit);window.scrollTo({top:0})}
   function back(){setRoom(null);window.scrollTo({top:0})}
@@ -143,6 +147,14 @@ function Workspace({ repository, demo, role, userId, email, onExit }: { reposito
     <main className="main-area">
       {error&&<div className="error-message top-error" role="alert"><span>{error}</span><button onClick={()=>setError('')} aria-label="Cerrar error"><X size={17}/></button></div>}
       {!data ? <div className="empty-state loading"><Building2 size={29}/><p>{loading?'Cargando edificio…':'No se pudo cargar el edificio.'}</p>{!loading&&<button className="primary" onClick={()=>void refresh()}>Reintentar</button>}{!loading&&!demo&&<button className="secondary" onClick={()=>void onExit()}>Cerrar sesión</button>}</div>
+      : role==='admin'?<section className="content-section"><Settings data={data} role={role} email={email} demo={false} busy={busy} onExit={()=>void onExit()} onPhone={async()=>false} onImport={async()=>false}/><Activity data={data}/></section>
+      : role==='mucama'&&current?<section className="content-section">
+        <button className="secondary" onClick={back}>Volver al piso</button>
+        <h1>Apto {current.unit}</h1>
+        <button className="primary active:scale-95" disabled={busy||loading||data.schedules.some(s=>s.unit===current.unit&&s.status==='requested')} onClick={()=>void act(()=>repository.schedule({kind:'Servicio',unit:current.unit,date:today,note:'',requested:true}),'Solicitud enviada')}>Solicitar servicio de vidrios</button>
+        <Requests data={data} userId={userId} unit={current.unit}/>
+      </section>
+      : role==='mucama'&&page==='workday'?<Requests data={data} userId={userId}/>
       : current ? <ApartmentDetail key={current.unit} apartment={current} state={states.get(current.unit)!} history={historyFor(data.cleanings,current.unit)} housekeepers={data.housekeepers} busy={busy||loading} canComplete={canClean(role)} schedules={data.schedules} scheduleActions={scheduleActions}
         onBack={back} onOccupancy={value=>act(()=>repository.setOccupancy(current.unit,value),'Ocupación actualizada')}
         onAdd={input=>act(()=>repository.addCleaning(input),'Limpieza registrada')}
@@ -151,14 +163,14 @@ function Workspace({ repository, demo, role, userId, email, onExit }: { reposito
         onPostpone={()=>act(()=>repository.postpone(current.unit),'Limpieza aplazada 3 días')}
         onHousekeepers={names=>act(()=>repository.setHousekeepers(current.unit,names),'Responsables actualizados')}/>
       : page==='workday'?<Workday data={data} states={states} today={today} actions={scheduleActions} onRoom={openRoom}/>
-      : page==='building'?<Building restricted={role==='mucama'} data={data} states={states} selectedFloor={floor} onFloor={chooseFloor} onRoom={openRoom}/>
+      : page==='building'?<Building  data={data} states={states} selectedFloor={floor} onFloor={chooseFloor} onRoom={openRoom}/>
       :page==='history'?<History cleanings={data.cleanings} onRoom={openRoom}/>
       :<Settings onPhone={(name,phone)=>act(()=>repository.savePhone!(name,phone),'Contacto actualizado')} data={data} demo={demo} role={role} email={email} busy={busy||loading} onExit={()=>void onExit().catch(e=>setError(messageOf(e)))} onImport={records=>act(()=>repository.importHistory(records),'Historial importado')}/>}
     </main>
     {notice&&<div className="toast" role="status"><CheckCircle2 size={20}/>{notice}</div>}
-    <nav className="bottom-nav" aria-label="Navegación principal">
-      {([{page:'workday',label:'Mi día',Icon:CalendarClock},{page:'building',label:'Edificio',Icon:Building2},{page:'history',label:'Historial',Icon:CalendarDays},{page:'settings',label:'Datos',Icon:SettingsIcon}] as const).map(({page:target,label,Icon})=>
-        <button key={target} className={page===target?'active':''} aria-current={page===target?'page':undefined} onClick={()=>navigate(target)}><Icon size={22}/><span>{label}</span></button>)}
-    </nav>
+    {role!=='admin'&&<nav className="bottom-nav" aria-label="Navegación principal">
+      {([{page:'workday',label:'Mi día',Icon:CalendarClock},{page:'building',label:'Edificio',Icon:Building2},{page:'history',label:'Historial',Icon:CalendarDays},{page:'settings',label:'Datos',Icon:SettingsIcon}] as const).filter(item=>role!=='mucama'||item.page!=='history').map(({page:target,label,Icon})=>
+        <button key={target} className={page===target?'active':''} aria-current={page===target?'page':undefined} onClick={()=>navigate(target)}><Icon size={22}/><span>{role==='mucama'&&target==='workday'?'Solicitudes':label}</span></button>)}
+    </nav>}
   </div>
 }

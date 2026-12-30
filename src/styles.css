@@ -1,3 +1,5 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
 /* Torre Van Gogh — mobile-first, a restrained palette inspired by the night sky. */
 :root {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -495,3 +497,11 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
   button:enabled:active { transform:scale(.975); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition:none!important; } }
+.schedule-actions .tool { display:grid;place-items:center;min-width:44px;height:46px;flex:1;border-radius:14px;color:#493cb4;background:#efedff;transition:transform .16s,background .16s }
+.schedule-actions .tool:active { transform:scale(.92);background:#dbd7ff }
+.schedule-actions .finish { color:white;background:#4636b5 }
+.schedule-actions .remove { background:#fff0ed;color:#ac3b29 }
+.schedule-actions .chat { background:#dcf8eb;color:#086344 }
+.schedule-actions .refuse { background:#fff3d8;color:#8a5006 }
+.schedule-timing.combined { grid-template-columns:1fr }
+@media(prefers-reduced-motion:reduce){.schedule-actions .tool:active{transform:none}}

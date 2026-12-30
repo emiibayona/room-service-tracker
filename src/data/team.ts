@@ -5,11 +5,11 @@ export type Role = 'admin' | 'vidriero' | 'mucama'
 export type WorkerRole = Exclude<Role, 'admin'>
 export type Membership = { userId:string; ownerId:string; role:Role; housekeeper:string|null }
 export type AccessRequest = { userId:string; email:string; requestedRole:WorkerRole; status:'pending'|'approved'|'rejected'; createdAt:string }
-export type ScheduleStatus = 'scheduled'|'completed'|'cancelled'
-export type ScheduleInput = { unit:string; kind:CleaningKind; date:string; time?:string; note:string }
+export type ScheduleStatus = 'scheduled'|'completed'|'cancelled'|'requested'|'declined'|'refused'
+export type ScheduleInput = { weekly?:boolean; workDate?:string; requested?:boolean; unit:string; kind:CleaningKind; date:string; time?:string; note:string }
 export type Schedule = ScheduleInput & { id:string; status:ScheduleStatus; requestedBy:string|null; createdAt:string; cleaningId:string|null }
-export const canClean = (role:Role) => role !== 'mucama'
-export const roleLabel = (role:Role) => role === 'admin' ? 'Administrador · Vidriero' : role === 'vidriero' ? 'Vidriero' : 'Mucama'
+export const canClean = (role:Role) => role === 'vidriero'
+export const roleLabel = (role:Role) => role === 'admin' ? 'Administrador' : role === 'vidriero' ? 'Vidriero' : 'Mucama'
 
 export function validateSchedule(input:ScheduleInput, today=localDate()) {
   if (!['Ingreso','Servicio'].includes(input.kind)) throw new Error('Elegí un tipo de limpieza válido.')
@@ -17,8 +17,8 @@ export function validateSchedule(input:ScheduleInput, today=localDate()) {
   if (input.note.trim().length>500) throw new Error('La observación no puede superar 500 caracteres.')
 }
 // The stored date is the actual arrival date, not the window-cleaning deadline.
-export function scheduleWorkDate(schedule:Pick<ScheduleInput,'kind'|'date'>) {
-  return schedule.kind==='Ingreso'?dateAfter(schedule.date,-1):schedule.date
+export function scheduleWorkDate(schedule:Pick<ScheduleInput,'kind'|'date'|'workDate'>) {
+  return schedule.kind==='Ingreso'?(schedule.workDate??dateAfter(schedule.date,-1)):schedule.date
 }
 
 export function plannedForDay(schedules:Schedule[], day:string, today:string) {

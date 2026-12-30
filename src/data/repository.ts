@@ -1,7 +1,7 @@
 import { validateSchedule } from './team.ts'
 import type { ScheduleInput } from './team.ts'
 import { catalog } from './catalog.ts'
-import { apartmentStatus, deferredDate, localDate, validateCleaning, compareCleanings } from './model.ts'
+import { dateAfter, apartmentStatus, deferredDate, localDate, validateCleaning, compareCleanings } from './model.ts'
 import type { Apartment, Cleaning, CleaningInput, Data, LegacyCleaning, Occupancy } from './model.ts'
 
 export interface Repository {
@@ -16,6 +16,8 @@ export interface Repository {
   importHistory(records: LegacyCleaning[]): Promise<void>
   schedule(input: ScheduleInput):Promise<void>
   reschedule(id:string, date:string,time?:string):Promise<void>
+  refuse(unit:string,id?:string):Promise<void>
+  review(id:string,accept:boolean):Promise<void>
   cancelSchedule(id:string):Promise<void>
   completeSchedule(id:string, date:string,time?:string):Promise<void>
 }
@@ -68,17 +70,39 @@ export function demoRepository(): Repository {
   function noDuplicate(data:Data,input:ScheduleInput,except?:string) {
     if(data.schedules.some(s=>s.id!==except&&s.status==='scheduled'&&s.unit===input.unit&&s.kind===input.kind&&s.date===input.date))throw new Error('Ya hay una limpieza de ese tipo programada para ese día.')
   }
+  function repeat(data:Data,s:Data['schedules'][number]){
+    if(!s.weekly)return
+    let date=s.status==='refused'?dateAfter(localDate(),7):dateAfter(s.date,7)
+    while(date<=localDate())date=dateAfter(date,7)
+    const existing=data.schedules.find(x=>x.unit===s.unit&&x.kind==='Servicio'&&x.date===date&&x.status==='scheduled')
+    if(existing)existing.weekly=true
+    else data.schedules.push({...s,date,id:crypto.randomUUID(),status:'scheduled',cleaningId:null,createdAt:new Date().toISOString()})
+  }
   return {
+    async refuse(unit,id){
+      const data=read(),a=find(data,unit)
+      if(a.occupancy!=='occupied')throw Error('El apartamento debe estar ocupado')
+      a.declinedOn=localDate();a.deferredUntil=null;a.deferredForId=null
+      if(id){const s=openSchedule(data,id);s.status='refused';repeat(data,s)}
+      write(data)
+    },
+    async review(id,accept){
+      const data=read(),s=data.schedules.find(x=>x.id===id&&x.status==='requested')
+      if(!s)throw Error('Solicitud no disponible')
+      s.status=accept?'scheduled':'declined';write(data)
+    },
     async schedule(input) {
       validateSchedule(input);const data=read();find(data,input.unit);noDuplicate(data,input)
-      data.schedules.push({...input,id:crypto.randomUUID(),status:'scheduled',requestedBy:null,createdAt:new Date().toISOString(),cleaningId:null});write(data)
+      data.schedules.push({...input,id:crypto.randomUUID(),status:input.requested?'requested':'scheduled',requestedBy:null,createdAt:new Date().toISOString(),cleaningId:null});write(data)
     },
     async reschedule(id,date,time) {
-      const data=read(),s=openSchedule(data,id);validateSchedule({...s,date});noDuplicate(data,{...s,date},id);s.date=date;s.time=time;write(data)
+      const data=read(),s=openSchedule(data,id);validateSchedule({...s,date});if(s.kind==='Ingreso')s.workDate=date
+      else {noDuplicate(data,{...s,date},id);s.date=date;s.time=time}
+      write(data)
     },
     async cancelSchedule(id) {const data=read();openSchedule(data,id).status='cancelled';write(data)},
     async completeSchedule(id,date,time) {
-      const data=read(),s=openSchedule(data,id);add(data,{unit:s.unit,kind:s.kind,date,time,note:s.note});s.status='completed';s.cleaningId=data.cleanings.at(-1)!.id;write(data)
+      const data=read(),s=openSchedule(data,id);add(data,{unit:s.unit,kind:s.kind,date,time,note:s.note});s.status='completed';s.cleaningId=data.cleanings.at(-1)!.id;repeat(data,s);write(data)
     },
     async load() { return read() },
     async setOccupancy(unit, value) {
