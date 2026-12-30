@@ -111,3 +111,25 @@ test('agenda local: programar no registra limpieza; completar sí; evitar duplic
     assert.equal((await repo.load()).schedules[1].status,'cancelled')
   }finally {Object.defineProperty(globalThis,'localStorage',{configurable:true,value:original})}
 })
+
+test('reagendar conserva el ingreso y declinar reinicia el ciclo sin limpieza',async()=>{
+  const values=new Map<string,string>()
+  const original=globalThis.localStorage
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>values.set(k,v)}})
+  try{
+    const repo=demoRepository(), today=localDate(),arrival=dateAfter(today,4)
+    await repo.setOccupancy('803','occupied')
+    await repo.schedule({kind:'Ingreso',date:arrival,time:'15:00',unit:'803',note:''})
+    const id=(await repo.load()).schedules[0].id
+    await repo.reschedule(id,arrival)
+    const [s]=(await repo.load()).schedules
+    assert.equal(s.date,arrival)
+    assert.equal(s.time,'15:00')
+    assert.equal(scheduleWorkDate(s),arrival)
+    assert.equal(arrivalGroups([s],dateAfter(arrival,-1),today).length,0)
+    await repo.refuse('803')
+    const d=await repo.load()
+    assert.equal(d.cleanings.length,0)
+    assert.equal(apartmentStatus(d.apartments.find(a=>a.unit==='803')!,[],today).days,7)
+  }finally{Object.defineProperty(globalThis,'localStorage',{configurable:true,value:original})}
+})

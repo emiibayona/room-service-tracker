@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, CalendarClock, CalendarDays, CheckCircle2, ChevronRight, Clock, Plus, X } from 'lucide-react'
+import { Trash2, MessageCircle, Ban, ArrowLeft, ArrowRight, CalendarClock, CalendarDays, CheckCircle2, ChevronRight, Clock, Plus, X } from 'lucide-react'
 import type { Apartment, ApartmentStatus, Data, CleaningKind } from '../data/model.ts'
 import { dateAfter, daysBetween, formatDate, localDate } from '../data/model.ts'
 import type { Schedule, ScheduleInput } from '../data/team.ts'
 import { ARRIVAL_LOOKAHEAD_DAYS, arrivalGroups, plannedForDay, scheduleWorkDate } from '../data/team.ts'
 
 export type ScheduleActions = {
+  refuse:(unit:string,id?:string)=>void; review:(id:string,accept:boolean)=>void;
   phones?:Record<string,string>; onSuggested:(unit:string,date:string,time:string)=>Promise<boolean>;
   busy:boolean; canComplete:boolean; userId:string|null;
   onSchedule:(input:ScheduleInput)=>Promise<boolean>;
@@ -22,11 +23,13 @@ export function ScheduleForm({ apartments, initialUnit, initialDate, busy, onSav
   const [kind,setKind]=useState<CleaningKind>('Servicio')
   const [date,setDate]=useState(initialDate&&initialDate>=localDate()?initialDate:localDate())
   const [time,setTime]=useState('')
+  const [weekly,setWeekly]=useState(false)
   const [note,setNote]=useState('')
-  return <form className="inline-editor schedule-form" onSubmit={async e=>{e.preventDefault();if(await onSave({unit,kind,date,time,note}))onClose()}}>
+  return <form className="inline-editor schedule-form" onSubmit={async e=>{e.preventDefault();if(await onSave({unit,kind,date,time,note,weekly:weekly&&kind==="Servicio"}))onClose()}}>
     <div className="editor-heading"><h3>Programar limpieza</h3><button type="button" className="icon-button" aria-label="Cerrar programación" onClick={onClose} disabled={busy}><X size={20}/></button></div>
     {!initialUnit&&<label>Apartamento<select required value={unit} onChange={e=>setUnit(e.target.value)} disabled={busy}><option value="">Elegir apartamento</option>{apartments.map(a=><option key={a.unit} value={a.unit}>{a.unit}{a.housekeepers.length?' · '+a.housekeepers.join(' / '):''}</option>)}</select></label>}
     <label>Tipo<select value={kind} onChange={e=>setKind(e.target.value as CleaningKind)} disabled={busy}><option>Servicio</option><option>Ingreso</option></select></label>
+    {kind==='Servicio'&&<label className="flex items-center gap-3 py-2"><input type="checkbox" checked={weekly} onChange={e=>setWeekly(e.target.checked)}/> Repetir cada semana</label>}
     <label>{kind==='Ingreso'?'Fecha de ingreso':'Fecha programada'}<input required type="date" min={localDate()} value={date} onChange={e=>setDate(e.target.value)} disabled={busy}/></label>
     {kind==='Ingreso'&&date&&<p className="muted">Limpieza a más tardar el {formatDate(scheduleWorkDate({kind,date}))}.</p>}
     <label>{kind==='Ingreso'?'Hora de ingreso':'Hora prevista'} (opcional)<input type="time" value={time} disabled={busy} onChange={e=>setTime(e.target.value)}/></label>
@@ -44,11 +47,11 @@ function WhatsApp({apartment,phones,event}:{apartment:Apartment;phones?:Record<s
   const text=encodeURIComponent("Hola, ¿coordinamos la limpieza de vidrios del apto "+event.unit+(workDate<localDate()?" pendiente desde el ":" para el ")+formatDate(workDate)+arrivalInfo+"? Gracias.")
   const names=apartment.housekeepers
   const link=(name:string)=>phones?.[name]
-    ? <a className="secondary small-button" style={{color:'#126340'}} key={name} href={'https://wa.me/'+phones[name]+'?text='+text} target="_blank" rel="noopener noreferrer">WhatsApp · {name}</a>
+    ? <a className="tool chat" aria-label={"WhatsApp · "+name} title={"WhatsApp · "+name} key={name} href={'https://wa.me/'+phones[name]+'?text='+text} target="_blank" rel="noopener noreferrer"><MessageCircle size={20}/>{show&&name}</a>
     : <p className="muted" key={name}>Falta el teléfono de {name}. El administrador puede cargarlo en Datos.</p>
   if(names.length===1&&phones?.[names[0]])return link(names[0])
   return <>
-    <button type="button" className="secondary small-button" style={{color:'#126340'}} aria-expanded={show} onClick={()=>setShow(!show)}>WhatsApp</button>
+    <button type="button" className="tool chat" title="WhatsApp" aria-label="WhatsApp" aria-expanded={show} onClick={()=>setShow(!show)}><MessageCircle size={20}/></button>
     {show&&(names.length?names.map(link):<p className="muted">Este apartamento no tiene mucama asignada.</p>)}
   </>
 }
@@ -64,46 +67,48 @@ export function ScheduleCard({ overdueSince,suggested=false,schedule:s, apartmen
     return suggested?actions.onSchedule({unit:s.unit,kind:'Servicio',date,time,note:''}):actions.onReschedule(s.id,date,time)
   }
   const open=s.status==='scheduled'
-  const canEdit=open&&(suggested||actions.canComplete||s.requestedBy===actions.userId)
+  const canEdit=open&&actions.canComplete
   const workDate=scheduleWorkDate(s)
   const isArrival=s.kind==='Ingreso'
+  const combined=isArrival&&workDate===s.date
   const due=(!!overdueSince||workDate<today)&&open
   return <article className="schedule-card">
     <div className="schedule-card-title">
       <span className={'history-icon '+(s.kind==='Ingreso'?'entry':'service')}><CalendarClock size={20}/></span>
       <div className="history-text"><strong>{onRoom?<button className="schedule-room-link" onClick={()=>onRoom(s.unit)}>Apto {s.unit} <ChevronRight size={15}/></button>:'Apto '+s.unit} · {suggested?'Servicio sugerido':s.kind}</strong>{!!apartment?.housekeepers.length&&<span>{apartment.housekeepers.join(' / ')}</span>}</div>
-      <span className={'schedule-status '+(s.status==='completed'?'done':due?'late':s.status)}>{s.status==='completed'?'Realizado':s.status==='cancelled'?'Cancelado':due?'Vencido':suggested?'Sugerido':'Programado'}</span>
+      <span className={'schedule-status '+(s.status==='completed'?'done':due?'late':s.status)}>{s.status==='refused'?'Declinado por ocupante':s.status==='declined'?'Solicitud declinada':s.status==='completed'?'Realizado':s.status==='cancelled'?'Cancelado':due?'Vencido':suggested?'Sugerido':'Programado'}</span>
     </div>
-    {isArrival&&<div className={'arrival-deadline'+(due?' arrival-deadline-late':'')}><CalendarClock size={16} aria-hidden="true"/><span>{open?'Limpiar a más tardar':'Limpieza prevista'}: <strong><time dateTime={workDate}>{formatDate(workDate)}</time></strong></span></div>}
-    <div className={'schedule-timing'+(due?' timing-late':'')}>
-      <div className="schedule-date-cell">
-        <CalendarDays size={18} aria-hidden="true"/>
-        <div><span className="timing-label">{isArrival?'Fecha de ingreso':suggested?'Vencimiento':'Fecha prevista'}</span><time dateTime={s.date}>{formatDate(s.date)}</time><span className="timing-relative">{relativeDay(s.date,today)}</span></div>
-      </div>
-      <div className="schedule-time-cell">
-        <Clock size={18} aria-hidden="true"/>
-        <div><span className="timing-label">{isArrival?'Hora de ingreso':'Hora prevista'}</span>{s.time?<time dateTime={s.time}>{s.time.slice(0,5)}</time>:<span className="timing-unspecified">Sin hora</span>}</div>
-      </div>
+    {s.weekly&&<strong className="text-sm text-indigo-700">Semanal</strong>}
+    <div className={'schedule-timing'+(due?' timing-late':'')+(combined?' combined':'')}>
+      <div className="schedule-date-cell"><CalendarDays size={18}/><div>
+        <span className="timing-label">{combined?'Ingreso y limpieza':'Día de limpieza'}</span>
+        <time dateTime={workDate}>{formatDate(workDate)}</time>
+        <span className="timing-relative">{relativeDay(workDate,today)}</span>
+        {combined&&s.time&&<small>Ingreso · {s.time}</small>}
+      </div></div>
+      {!combined&&<div className={isArrival?'schedule-date-cell':'schedule-time-cell'}>
+        {isArrival?<CalendarClock size={18}/>:<Clock size={18}/>}
+        <div><span className="timing-label">{isArrival?'Día de ingreso':'Hora de limpieza'}</span>
+        {isArrival?<><time dateTime={s.date}>{formatDate(s.date)}</time>{s.time&&<small>{s.time}</small>}</>:s.time?<time dateTime={s.time}>{s.time}</time>:<span>Sin hora</span>}</div>
+      </div>}
     </div>
     {overdueSince&&overdueSince!==s.date&&<p className="muted">Venció el {formatDate(overdueSince)} · Programado para el {formatDate(s.date)}</p>}
     {s.note&&<p className="muted schedule-note">{s.note}</p>}
     {canEdit&&<div className="schedule-actions">
-      {actions.canComplete&&<button className="primary small-button" disabled={actions.busy} onClick={()=>{setDate(today);setTime('');setEdit('complete')}}><CheckCircle2 size={16}/> Completado</button>}
-      <button className="secondary small-button" disabled={actions.busy} onClick={()=>{setDate(s.date<today?today:s.date);setTime(s.time||'');setEdit('reschedule')}}>Reagendar</button>
+      {actions.canComplete&&<button className="tool finish" title="Completar" aria-label="Completar" disabled={actions.busy} onClick={()=>{setDate(today);setTime('');setEdit('complete')}}><CheckCircle2 size={21}/></button>}
+      <button className="tool" title="Reagendar" aria-label="Reagendar" disabled={actions.busy} onClick={()=>{setDate(workDate<today?today:workDate);setTime(s.time||'');setEdit('reschedule')}}><CalendarClock size={20}/></button>
       {actions.canComplete&&apartment&&<WhatsApp apartment={apartment} phones={actions.phones} event={s}/>}
-      {!suggested&&<button className="cancel-link" disabled={actions.busy} onClick={()=>void actions.onCancel(s.id)}>Cancelar</button>}
+      {!isArrival&&actions.canComplete&&apartment?.occupancy==='occupied'&&<button className="tool refuse" title="Declinar servicio" aria-label="Declinar servicio" disabled={actions.busy} onClick={()=>{if(confirm('¿El ocupante declinó el servicio? El próximo vence en 7 días.'))actions.refuse(s.unit,suggested?undefined:s.id)}}><Ban size={20}/></button>}
+      {!suggested&&<button className="tool remove" aria-label={isArrival?'Eliminar ingreso':'Eliminar servicio'} title={isArrival?'Eliminar ingreso':'Eliminar servicio'} disabled={actions.busy} onClick={()=>{if(confirm(s.weekly?'¿Eliminar el servicio y detener la repetición semanal?':'¿Eliminar esta programación?'))void actions.onCancel(s.id)}}><Trash2 size={20}/></button>}
     </div>}
     {edit&&open&&<form className="schedule-edit" onSubmit={async e=>{e.preventDefault();if(await save())setEdit(null)}}>
-      <label>{edit==='complete'?'Fecha real de limpieza':isArrival?'Nueva fecha de ingreso':'Nueva fecha'}<input type="date" required value={date} onChange={e=>setDate(e.target.value)} min={edit==='reschedule'?today:undefined} max={edit==='complete'?today:undefined} disabled={actions.busy}/></label>
-      {edit==='reschedule'&&isArrival&&date&&<p className="muted">Limpieza a más tardar el {formatDate(scheduleWorkDate({kind:s.kind,date}))}.</p>}
-      <label>{edit==='complete'?'Hora real':isArrival?'Hora de ingreso':'Hora prevista'} (opcional)<input type="time" value={time} disabled={actions.busy} onChange={e=>setTime(e.target.value)}/></label>
+      <label>{edit==='complete'?'Fecha real de limpieza':'Nueva fecha de limpieza'}<input type="date" required value={date} onChange={e=>setDate(e.target.value)} min={edit==='reschedule'?today:undefined} max={edit==='complete'?today:undefined} disabled={actions.busy}/></label>
+      {edit==='reschedule'&&isArrival?<p className="muted">Ingreso · {formatDate(s.date)}</p>:<label>Hora de limpieza (opcional)<input type="time" value={time} disabled={actions.busy} onChange={e=>setTime(e.target.value)}/></label>}
       <div className="schedule-actions"><button className="primary small-button" disabled={actions.busy}>{edit==='complete'?'Confirmar limpieza':'Guardar fecha'}</button><button type="button" className="secondary small-button" disabled={actions.busy} onClick={()=>setEdit(null)}>Volver</button></div>
     </form>}
   </article>
 }
 
-// Reuse an existing booking for an overdue cycle so that completion
-// closes the actual appointment, even when it was moved to a later day.
 function serviceList(data:Data,states:Map<string,ApartmentStatus>,day:string,today:string,planned:Schedule[]) {
   const cards:{event:Schedule;suggested:boolean;overdueSince?:string}[]=planned
     .filter(s=>s.kind==='Servicio')
@@ -119,11 +124,7 @@ function serviceList(data:Data,states:Map<string,ApartmentStatus>,day:string,tod
     }
     const future=data.schedules.filter(s=>s.unit===unit&&s.kind==='Servicio'&&s.status==='scheduled'&&s.date>day&&s.date>=today)
       .sort((a,b)=>a.date.localeCompare(b.date))[0]
-    if(!overdue&&(future||planned.some(s=>s.unit===unit)))continue
-    if(future){
-      cards.push({event:future,suggested:false,overdueSince:date})
-      continue
-    }
+    if(future||(!overdue&&planned.some(s=>s.unit===unit)))continue
     cards.push({suggested:true,overdueSince:overdue?date:undefined,event:{
       id:'suggestion-'+unit,unit,kind:'Servicio',date,note:'',status:'scheduled',requestedBy:null,createdAt:'',cleaningId:null
     }})
@@ -148,7 +149,7 @@ export function Workday({ data,states,today,actions,onRoom }:{
   const [adding,setAdding]=useState(false)
   const days=Array.from({length:ARRIVAL_LOOKAHEAD_DAYS+1},(_,i)=>dateAfter(today,i))
 
-  const closed=data.schedules.filter(s=>scheduleWorkDate(s)===selected&&s.status!=='scheduled')
+  const closed=data.schedules.filter(s=>scheduleWorkDate(s)===selected&&!['scheduled','requested','declined'].includes(s.status))
   const noHistory=data.apartments.filter(a=>states.get(a.unit)?.status==='no-history'&&!data.schedules.some(s=>s.unit===a.unit&&s.status==='scheduled'))
   function agenda(day:string) {
     const planned=plannedForDay(data.schedules,day,today)
@@ -165,6 +166,11 @@ export function Workday({ data,states,today,actions,onRoom }:{
   const renderSchedule=(s:Schedule)=><ScheduleCard key={s.id} schedule={s} apartment={data.apartments.find(a=>a.unit===s.unit)} actions={actions} onRoom={onRoom} today={today}/>
   return <section className="content-section workday-screen">
     <div className="building-hero night-sky"><div className="hero-date"><CalendarDays size={16}/>{shortDay(today)}</div><h1>Día de trabajo<span>.</span></h1><div className="hero-meta"><span>{preview[0].total} pendientes hoy</span><span className="hero-today">{data.cleanings.filter(c=>c.date===today).length} realizadas</span></div></div>
+    {data.schedules.filter(s=>s.status==='requested').map(s=><article key={s.id} className="schedule-card">
+      <strong>Servicio requerido · Apto {s.unit}</strong><span>{formatDate(s.date)}</span>
+      <div className="schedule-actions"><button className="primary" disabled={actions.busy} onClick={()=>actions.review(s.id,true)}>Aceptar</button><button className="secondary" disabled={actions.busy} onClick={()=>actions.review(s.id,false)}>Declinar</button></div>
+    </article>)}
+    {data.schedules.filter(s=>s.status==='declined'&&s.date===selected).map(s=><p key={s.id}>Servicio requerido · Apto {s.unit} · Declinado</p>)}
     <div className="day-strip" aria-label="Hoy y próximos 3 días">{preview.map(({day,arrivals,services})=><button key={day} aria-pressed={selected===day} className={selected===day?'selected':''} onClick={()=>setSelected(day===today?null:day)}><span>{relativeDay(day,today)}</span><strong>{shortDay(day)}</strong><span>{arrivals.length} ing. · {services.length} serv.</span></button>)}</div>
     <div className="agenda-date"><button className="icon-button" aria-label="Día anterior" onClick={()=>setSelected(dateAfter(selected,-1))}><ArrowLeft size={20}/></button><label>Fecha de trabajo<input type="date" value={selected} aria-label="Fecha de trabajo" onChange={e=>{if(e.target.value)setSelected(e.target.value)}}/></label><button className="icon-button" aria-label="Día siguiente" onClick={()=>setSelected(dateAfter(selected,1))}><ArrowRight size={20}/></button></div>
     <button className="primary full-width" disabled={actions.busy||!data.apartments.length} onClick={()=>setAdding(!adding)}><Plus size={20}/> Programar servicio o ingreso</button>

@@ -37,8 +37,8 @@ test('vista de Torre Van Gogh: 20 pisos, 92 ventanas, navegación y acciones de 
     const scheduleActions={busy:false,canComplete:false,userId:'maid',onSchedule:action,onComplete:action,onReschedule:action,onCancel:action}
     const planData={...data,schedules:[{id:'one',unit:'803',kind:'Servicio',date:'2026-12-18',note:'Pedido',status:'scheduled',requestedBy:'maid',createdAt:'',cleaningId:null}]}
     const today=renderToStaticMarkup(createElement(Workday,{data:planData,states,today:'2026-12-18',actions:scheduleActions,onRoom:()=>{}}))
-    for(const label of ['Día de trabajo','Mañana','Pasado mañana','Ingresos (0)','Servicios (1)','Apto 803','Reagendar'])assert.ok(today.includes(label),label)
-    assert.ok(!today.includes('Completado'))
+    for(const label of ['Día de trabajo','Mañana','Pasado mañana','Ingresos (0)','Servicios (1)','Apto 803'])assert.ok(today.includes(label),label)
+    assert.ok(!today.includes('Completar'))
     const agendaData={...planData,schedules:[...planData.schedules,{...planData.schedules[0],id:'two',unit:'101',kind:'Ingreso',date:'2026-12-19'}]}
     const dueStates=new Map(states)
     for(const unit of ['101','102','803']) {
@@ -60,11 +60,11 @@ test('vista de Torre Van Gogh: 20 pisos, 92 ventanas, navegación y acciones de 
       {...entry,id:'future-service',unit:'204',kind:'Servicio',date:'2026-12-21'},
     ]}
     const horizonView=renderToStaticMarkup(createElement(Workday,{...props,data:horizon,states:dueStates,today:'2026-12-18',actions:scheduleActions}))
-    for(const label of ['Ingresos (4)','Ingresos vencidos','En 3 días','Apto 101','Apto 103','Apto 104','Apto 105','08:45','Fecha de ingreso','Hora de ingreso','Limpiar a más tardar','Fecha prevista','Hora prevista','Sin hora','Servicios (2)','Vencimiento','4 ing. · 2 serv.','1 ing. · 1 serv.'])assert.ok(horizonView.includes(label),label)
+    for(const label of ['Ingresos (4)','Ingresos vencidos','En 3 días','Apto 101','Apto 103','Apto 104','Apto 105','08:45','Día de ingreso','Día de limpieza','Hora de limpieza','Sin hora','Servicios (2)','4 ing. · 2 serv.','1 ing. · 1 serv.'])assert.ok(horizonView.includes(label),label)
     for(const unit of ['106','201','202','203','204'])assert.ok(!horizonView.includes('Apto '+unit),unit)
     assert.equal(horizonView.match(/class="arrival-group(?: arrival-group-overdue)?"/g)?.length,2)
-    assert.equal(horizonView.match(/class="arrival-deadline arrival-deadline-late"/g)?.length,2)
-    assert.match(horizonView,/<time dateTime="08:45">08:45<\/time>/)
+    assert.equal(horizonView.match(/class="schedule-timing timing-late"/g)?.length,2)
+    assert.ok(horizonView.includes('08:45'))
     const arrivalCard=horizonView.match(/<article class="schedule-card">(?:(?!<\/article>)[\s\S])*?Apto 105(?:(?!<\/article>)[\s\S])*?<\/article>/)?.[0]
     assert.ok(arrivalCard?.includes('dateTime="2026-12-18"'))
     assert.ok(arrivalCard?.includes('dateTime="2026-12-19"'))
@@ -81,7 +81,7 @@ test('vista de Torre Van Gogh: 20 pisos, 92 ventanas, navegación y acciones de 
     const staff={...scheduleActions,canComplete:true,phones:{Lorena:'59899000000'}}
     const staffView=renderToStaticMarkup(createElement(Workday,{...props,data:agendaData,states:dueStates,today:'2026-12-18',actions:staff}))
     assert.ok(staffView.includes('https://wa.me/59899000000?text='))
-    assert.ok(staffView.includes('Completado'))
+    assert.ok(staffView.includes('Completar')&&staffView.includes('Reagendar'))
     const moved={...agendaData,schedules:[...agendaData.schedules,{...planData.schedules[0],id:'later',unit:'102',date:'2026-12-19',time:'11:15'}]}
     const movedView=renderToStaticMarkup(createElement(Workday,{...props,data:moved,states:dueStates,today:'2026-12-18',actions:staff}))
     assert.ok(!movedView.includes('Servicio sugerido'))
@@ -91,9 +91,9 @@ test('vista de Torre Van Gogh: 20 pisos, 92 ventanas, navegación y acciones de 
     }
     const lateData={...moved,schedules:[...moved.schedules,{...planData.schedules[0],id:'old',unit:'104',date:'2026-12-15'}]}
     const lateView=renderToStaticMarkup(createElement(Workday,{...props,data:lateData,states:lateStates,today:'2026-12-18',actions:staff}))
-    for(const label of ['Servicios (4)','4 vencidos','1 ing. · 4 serv.','Programado para el','11:15'])assert.ok(lateView.includes(label),label)
-    assert.equal(lateView.match(/>Vencido</g)?.length,4)
-    assert.equal(lateView.match(/Apto 102/g)?.length,1)
+    for(const label of ['Servicios (3)','3 vencidos','1 ing. · 3 serv.'])assert.ok(lateView.includes(label),label)
+    assert.equal(lateView.match(/>Vencido</g)?.length,3)
+    assert.equal(lateView.includes("Apto 102"),false)
     assert.equal(lateView.match(/Servicio sugerido/g)?.length,1)
     const maidView=renderToStaticMarkup(createElement(ApartmentDetail,{apartment,state:states.get('803'),history:[],housekeepers:data.housekeepers,busy:false,canComplete:false,schedules:planData.schedules,scheduleActions,onBack:()=>{},onOccupancy:action,onAdd:action,onEdit:action,onDelete:action,onPostpone:action,onHousekeepers:action}))
     assert.ok(maidView.includes('Agenda del apartamento'))

@@ -32,7 +32,7 @@ export function Settings({ onPhone,data, demo, email, busy, role, onExit, onImpo
       <p className="muted">{demo?'Las pruebas permanecen en este navegador. No se envían a Supabase.':email||'Sesión privada'}</p>
       <button className="secondary full-width" onClick={onExit} disabled={busy}><LogOut size={18}/>{demo?'Salir del modo de prueba':'Cerrar sesión'}</button>
     </section>
-    {!demo&&role==='admin'&&<section className="inline-editor">
+    {!demo&&role==='vidriero'&&<section className="inline-editor">
       <h2>WhatsApp de las mucamas</h2>
       <p className="muted">Incluí el código de país. Dejá vacío para quitar el número.</p>
       {data.housekeepers.map(name=><form className="schedule-actions" key={name} onSubmit={e=>{
@@ -45,7 +45,7 @@ export function Settings({ onPhone,data, demo, email, busy, role, onExit, onImpo
       </form>)}
     </section>}
     {!demo&&role==='admin'&&<TeamPanel housekeepers={data.housekeepers}/>}
-    {role!=='mucama'&&<><section className="detail-card"><div className="card-heading"><Download size={21}/><h2>Exportar datos</h2></div>
+    {role==='vidriero'&&<><section className="detail-card"><div className="card-heading"><Download size={21}/><h2>Exportar datos</h2></div>
       <p className="muted">Descargá una copia del historial, apartamentos y responsables.</p>
       <button className="secondary full-width" disabled={busy} onClick={download}><Download size={18}/> Exportar JSON</button>
     </section>
